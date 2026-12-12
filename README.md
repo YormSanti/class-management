@@ -55,7 +55,8 @@ any dates, e.g. a term, as CSV, an Excel workbook or a PDF. Right-clicking a stu
 On the Gradebook page, type a score in a cell and press Enter to go to the next student
 (Shift+Enter goes back). Delete clears the selected scores, Ctrl+C / Ctrl+V copy scores to
 and from a spreadsheet (one value pasted over several selected cells goes in each), Ctrl+Z
-undoes, Ctrl+F finds a student and Ctrl+N adds an assignment. Ctrl+Page Down / Page Up go
+undoes, Ctrl+F finds a student and Ctrl+N adds an assignment; Alt+W chooses whether the
+assignments of all categories are shown, or of one, e.g. Tests. Ctrl+Page Down / Page Up go
 to the gradebook of the next or previous subject of the class. Right-clicking selected scores
 marks them exempt or clears them; right-clicking a name offers the student's attendance
 history. Double-click a column header to edit the assignment; right-click it to fill its

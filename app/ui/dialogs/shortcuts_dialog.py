@@ -50,6 +50,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Gradebook", "Ctrl+F", "Find a student by name or number"),
     ("Gradebook", "Ctrl+N", "Add an assignment"),
     ("Gradebook", "Ctrl+Page Down  Ctrl+Page Up", "Next or previous subject of the class"),
+    ("Gradebook", "Alt+W", "Choose which category's assignments to show, or all of them"),
     ("Grade categories", "Ctrl+N", "Add a category"),
     ("Grade categories", "Enter or F2", "Edit the selected category"),
     ("Grade categories", "Delete", "Delete the selected category, while no assignment is in it"),

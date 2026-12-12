@@ -912,3 +912,20 @@ def test_right_clicking_a_name_offers_the_students_attendance_history(window: Ma
     action.trigger()
     assert shown == [ada]
     assert window.stack.currentWidget() is window.attendance_view
+
+
+def test_alt_w_chooses_the_category_shown(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from app.ui.dialogs.shortcuts_dialog import SHORTCUTS
+
+    _graded_class(window, roster)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    view.table.setFocus()
+    QTest.keyClick(view.table, Qt.Key.Key_W, Qt.KeyboardModifier.AltModifier)
+    assert view.category_filter.hasFocus()
+    assert ("Gradebook", "Alt+W") in {(where, keys) for where, keys, _what in SHORTCUTS}

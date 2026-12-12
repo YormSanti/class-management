@@ -139,7 +139,7 @@ class GradebookView(QWidget):
 
         self.summary = style.label("", 0.95, muted=True)
         self.category_filter = QComboBox()
-        self.category_filter.setToolTip("Show the assignments of one category only")
+        self.category_filter.setToolTip("Show the assignments of one category only (Alt+W)")
         self.category_filter.currentIndexChanged.connect(lambda _i: self._apply_filter())
         self.search = QLineEdit()
         self.search.setPlaceholderText("Find a student (Ctrl+F)")
@@ -149,6 +149,9 @@ class GradebookView(QWidget):
         summary_row = QHBoxLayout()
         summary_row.addWidget(self.summary, stretch=1)
         summary_row.addWidget(self.search)
+        show = QLabel("Sho&w")
+        show.setBuddy(self.category_filter)  # Alt+W
+        summary_row.addWidget(show)
         summary_row.addWidget(self.category_filter)
         self.table = ScoreTable()
         triggers = QAbstractItemView.EditTrigger
