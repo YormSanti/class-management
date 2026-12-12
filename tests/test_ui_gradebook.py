@@ -798,3 +798,14 @@ def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, 
     view.refresh()
     assert view.table.item(0, 0).toolTip() == "Ada Lovelace · No. 12\nExtra time in tests"
     assert view.table.item(1, 0).toolTip() == "Bob Smith"
+
+
+def test_summary_says_how_many_students_are_under_the_pass_mark(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    view.grades.enter_score(test, ada, "5")
+    view.refresh()
+    assert view.summary.text() == "2 assignments · class average 50% · 1 under the pass mark of 60%"
+    view.pass_mark = 50
+    view.refresh()
+    assert view.summary.text() == "2 assignments · class average 50%"

@@ -104,7 +104,7 @@ out of another total (`17/20`, for a paper marked out of 20) or `ex` for an exem
 possible, counted by its weight; categories with nothing scored yet, exempt students and
 empty cells are left out, while a 0 counts. Points above the maximum are bonus points.
 Averages under the pass mark (60% unless changed under **Settings → Grades**) are shown
-in red, here and on the dashboard. Clicking **Average** lists the best average first, and
+in red, here and on the dashboard, and the gradebook says how many students are under it. Clicking **Average** lists the best average first, and
 **Export…** saves the scores, category percents, averages and letter grades as CSV or,
 choosing Excel workbooks as the file type, as an `.xlsx` file with the names kept in view.
 An empty cell of a dated assignment counts as missing work once the date has passed: it is

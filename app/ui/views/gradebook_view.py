@@ -793,6 +793,9 @@ class GradebookView(QWidget):
         parts = [f"{n} assignment{'' if n == 1 else 's'}" if n else "No assignments yet"]
         if (average := sheet.class_average()) is not None:
             parts.append(f"class average {percent_text(average)}")
+        averages = [sheet.average(st.id) for st in sheet.students]
+        if failing := sum(a is not None and a < self.pass_mark for a in averages):
+            parts.append(f"{failing} under the pass mark of {format_number(self.pass_mark)}%")
         missing = sum(self._is_missing(a, st.id) for a in sheet.assignments for st in sheet.students)
         if missing:
             parts.append(f"{missing} missing, shaded")
