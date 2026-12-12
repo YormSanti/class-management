@@ -1,6 +1,6 @@
 """The seating chart of the current class: desks in rows, the front of the room at the bottom."""
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -46,6 +46,8 @@ HINT = (
 
 
 class SeatingView(QWidget):
+    history_requested = Signal(int)  # a student whose attendance history to show
+
     def __init__(self, seating: SeatingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
         self.seating = seating
@@ -451,6 +453,8 @@ class SeatingView(QWidget):
         if occupant is not None:
             menu.addAction(f"&Move {occupant.full_name}…", lambda: self.pick(occupant.id))
             menu.addAction("&Take out of the seat\tDelete", lambda: self.unseat_at(row, col))
+            menu.addSeparator()
+            menu.addAction("&Attendance history…", lambda: self.history_requested.emit(occupant.id))
         elif (row, col) in self.plan.gaps:
             menu.addAction("&Put a desk here", lambda: self.set_desk(row, col, True))
         else:

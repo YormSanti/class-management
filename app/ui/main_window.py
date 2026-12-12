@@ -108,6 +108,7 @@ class MainWindow(QMainWindow):
             conn = roster.classes.conn
             seating = SeatingService(SeatingRepository(conn), StudentRepository(conn), ClassRepository(conn))
         self.seating_view = SeatingView(seating, roster)
+        self.seating_view.history_requested.connect(self.show_attendance_history)
         self.settings_view = SettingsView(config, save_config, restore_backup, describe_data=roster.describe_data)
         self.settings_view.restored.connect(self._data_replaced)
         self.settings_view.close_requested.connect(self.close)

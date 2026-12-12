@@ -297,7 +297,9 @@ def test_a_student_is_taken_out_of_their_seat(window: MainWindow, roster: Roster
     assert _grid(window)[1] == ["Ada Lovelace", "Bob Smith", ""]
 
     menu = view.seat_menu(0, 1)
-    assert [a.text() for a in menu.actions()] == ["&Move Bob Smith…", "&Take out of the seat\tDelete"]
+    assert [a.text() for a in menu.actions() if a.text()] == [
+        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Attendance history…"
+    ]
     menu.actions()[0].trigger()
     assert view.picked == ids["Bob"]
     view.seat_menu(0, 0).actions()[1].trigger()
@@ -547,3 +549,18 @@ def test_ctrl_page_down_and_up_show_the_next_and_previous_plan(window: MainWindo
     QTest.keyClick(view.grid, Qt.Key.Key_PageUp, ctrl)
     assert view.layout_id == groups
     assert window.class_id == class_id
+
+
+def test_a_seated_students_menu_shows_their_attendance_history(window: MainWindow, roster: RosterService):
+    _class_id, layout, ids = _seated_class(window, roster)
+    view = window.seating_view
+    view.seating.place(layout, ids["Cy"], 1, 2)
+    view.refresh()
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    window.show_page("Seating")
+    actions = {a.text(): a for a in view.seat_menu(1, 2).actions()}
+    actions["&Attendance history…"].trigger()
+    assert shown == [ids["Cy"]]
+    assert window.stack.currentWidget() is window.attendance_view
+    assert "&Attendance history…" not in [a.text() for a in view.seat_menu(0, 0).actions()]  # a free seat
