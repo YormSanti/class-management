@@ -161,6 +161,8 @@ class GradebookView(QWidget):
         self.table.horizontalHeader().sectionClicked.connect(self._header_clicked)
         self.table.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.horizontalHeader().customContextMenuRequested.connect(self._show_header_menu)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_cell_menu)
         self.sheet_page = QWidget()
         sheet_layout = QVBoxLayout(self.sheet_page)
         sheet_layout.setContentsMargins(0, 0, 0, 0)
@@ -169,7 +171,8 @@ class GradebookView(QWidget):
         self.keys_hint = style.label(
             "Type a score: points, a percentage (85%) or ex for exempt · Enter goes to the next student, Shift+Enter back · "
             "Delete clears · Ctrl+V pastes scores from a spreadsheet · Ctrl+Z undoes · "
-            "double-click a column header to edit it, right-click for more · F1 lists every key",
+            "right-click scores to exempt them · double-click a column header to edit it, right-click for more · "
+            "F1 lists every key",
             0.85,
             muted=True,
         )
@@ -414,6 +417,33 @@ class GradebookView(QWidget):
         fill.setEnabled(self.sheet.entered(assignment_id) < len(self.sheet.students))
         menu.addAction("&Delete…", lambda: self.delete_assignment(assignment_id))
         return menu
+
+    def cell_menu(self) -> QMenu | None:
+        """What can be done with the selected score cells, for a right-click on them."""
+        cells = self.selected_cells()
+        if not cells:
+            return None
+        n = len(cells)
+        menu = QMenu(self)
+        exempt = menu.addAction(f"&Exempt{'' if n == 1 else f' all {n}'}\tex", self.exempt_selected)
+        exempt.setEnabled(any(self._score_text(a, s) != EXEMPT_TEXT for _r, _c, a, s in cells))
+        clear = menu.addAction("C&lear\tDelete", self.clear_selected)
+        clear.setEnabled(any(self._score_text(a, s) for _r, _c, a, s in cells))
+        menu.addSeparator()
+        menu.addAction("&Copy\tCtrl+C", lambda: QApplication.clipboard().setText(self.selection_text()))
+        paste = menu.addAction("&Paste\tCtrl+V", lambda: self.paste_scores(QApplication.clipboard().text()))
+        paste.setEnabled(bool(QApplication.clipboard().text()))
+        return menu
+
+    def _show_cell_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if not index.isValid():
+            return
+        if not self.table.selectionModel().isSelected(index):
+            self.table.setCurrentCell(index.row(), index.column())
+        if menu := self.cell_menu():
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()
 
     def _show_header_menu(self, pos) -> None:
         head = self.table.horizontalHeader()
@@ -695,6 +725,17 @@ class GradebookView(QWidget):
             return
         before = [(a, s, self._score_text(a, s)) for _r, _c, a, s in cells]
         self.grades.enter_scores([(a, s, "") for _r, _c, a, s in cells])
+        for row in sorted({c[0] for c in cells}):
+            self._update_row(row)
+        self._remember(before)
+
+    def exempt_selected(self) -> None:
+        """Mark the selected scores exempt, left out of the averages, as typing ex does."""
+        cells = [c for c in self.selected_cells() if self._score_text(c[2], c[3]) != EXEMPT_TEXT]
+        if not cells:
+            return
+        before = [(a, s, self._score_text(a, s)) for _r, _c, a, s in cells]
+        self.grades.enter_scores([(a, s, EXEMPT_TEXT) for _r, _c, a, s in cells])
         for row in sorted({c[0] for c in cells}):
             self._update_row(row)
         self._remember(before)

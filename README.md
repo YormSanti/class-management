@@ -53,7 +53,8 @@ On the Gradebook page, type a score in a cell and press Enter to go to the next 
 (Shift+Enter goes back). Delete clears the selected scores, Ctrl+C / Ctrl+V copy scores to
 and from a spreadsheet (one value pasted over several selected cells goes in each), Ctrl+Z
 undoes, Ctrl+F finds a student and Ctrl+N adds an assignment. Ctrl+Page Down / Page Up go
-to the gradebook of the next or previous subject of the class. Double-click a column header
+to the gradebook of the next or previous subject of the class. Right-clicking selected scores
+marks them exempt or clears them. Double-click a column header
 to edit the assignment; right-click it to fill its empty cells or delete it.
 
 On the Rankings page, Alt+R chooses what to rank by: all subjects or one of them,

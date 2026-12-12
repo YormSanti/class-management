@@ -871,3 +871,30 @@ def test_save_pdf_saves_the_gradebook_to_print(window: MainWindow, roster: Roste
     assert asked[0].endswith("7B (2026-2027) Maths grades.pdf")
     assert target.read_bytes().startswith(b"%PDF")
     assert infos[0].startswith("Saved the gradebook to")
+
+
+def test_right_clicking_scores_offers_to_exempt_clear_copy_or_paste_them(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QTableWidgetSelectionRange
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    view.grades.enter_score(test, ada, "8")
+    view.refresh()
+    assert view.cell_menu() is None  # nothing selected
+    view.table.setRangeSelected(QTableWidgetSelectionRange(0, 1, 1, 1), True)  # Test 1 of Ada and Bob
+    actions = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}
+    assert list(actions) == ["&Exempt all 2", "C&lear", "&Copy", "&Paste"]
+    actions["&Exempt all 2"].trigger()
+    assert [view.table.item(r, 1).text() for r in range(2)] == ["ex", "ex"]
+    assert view.table.item(0, 3).text() == "—"  # nothing left to average
+    exempt = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}["&Exempt all 2"]
+    assert not exempt.isEnabled()  # both are exempt already
+    view.undo()
+    assert [view.table.item(r, 1).text() for r in range(2)] == ["8", ""]
+
+    view.table.clearSelection()
+    view.table.setCurrentCell(1, 2)
+    actions = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}
+    assert "&Exempt" in actions and not actions["C&lear"].isEnabled()  # Bob has no Homework score
+    view.table.setCurrentCell(0, 0)
+    assert view.cell_menu() is None  # a name, not a score
