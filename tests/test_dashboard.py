@@ -344,3 +344,18 @@ def test_summary_has_todays_daily_register(service, roster, conn, class_id, math
     attendance.mark(student, today, AttendanceStatus.ABSENT, maths)  # a subject's register doesn't count
     attendance.mark(student, date(2026, 11, 5), AttendanceStatus.ABSENT)
     assert service.summary(class_id, today).today_counts == {"late": 1}
+
+
+def test_recent_assignments_name_who_has_no_score(service, roster, conn, class_id, maths):
+    ada = _student(roster, class_id, "Ada", "Lovelace")
+    bob = _student(roster, class_id, "Bob", "Smith")
+    _student(roster, class_id, "Cy", "Adams")
+    gone = _student(roster, class_id, "Gone", "Away")
+    roster.deactivate_student(gone)
+    cat = _category(conn, maths, "Tests", 1)
+    test = _assignment(conn, maths, cat, "Test", 10, TODAY)
+    _score(conn, test, ada, 7)
+    _score(conn, test, bob, None)
+    [stats] = service.summary(class_id, TODAY).recent_assignments
+    assert stats.not_entered == ["Cy Adams"]  # not Gone, who is inactive
+    assert stats.exempt == ["Bob Smith"]

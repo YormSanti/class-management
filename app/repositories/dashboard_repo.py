@@ -6,7 +6,7 @@ attendance only, i.e. records without a subject.
 
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 
@@ -33,6 +33,8 @@ class AssignmentStats:
     submitted: int  # active students with a score (not NULL)
     average_percent: float | None
     subject_id: int = 0
+    not_entered: list[str] = field(default_factory=list)  # active students with nothing entered, by last name
+    exempt: list[str] = field(default_factory=list)  # active students marked exempt, by last name
 
 
 class DashboardRepository:
@@ -178,7 +180,7 @@ class DashboardRepository:
             """,
             (class_id, on_or_before.isoformat(), limit),
         )
-        return [
+        stats = [
             AssignmentStats(
                 id=r["id"],
                 title=r["title"],
@@ -192,3 +194,26 @@ class DashboardRepository:
             )
             for r in rows
         ]
+        self._add_unscored(stats)
+        return stats
+
+    def _add_unscored(self, stats: list[AssignmentStats]) -> None:
+        """Name the active students of each assignment's class without a score for it."""
+        if not stats:
+            return
+        by_id = {a.id: a for a in stats}
+        marks = ", ".join("?" * len(by_id))
+        rows = self.conn.execute(
+            f"""
+            SELECT a.id, st.first_name, st.last_name, sc.id IS NOT NULL AS exempt
+            FROM assignments a
+            JOIN subjects sub ON sub.id = a.subject_id
+            JOIN students st ON st.class_id = sub.class_id AND st.active = 1
+            LEFT JOIN scores sc ON sc.assignment_id = a.id AND sc.student_id = st.id
+            WHERE a.id IN ({marks}) AND sc.score IS NULL
+            """,
+            list(by_id),
+        ).fetchall()
+        for r in sorted(rows, key=lambda r: (r["last_name"].casefold(), r["first_name"].casefold())):
+            name = f"{r['first_name']} {r['last_name']}"
+            (by_id[r["id"]].exempt if r["exempt"] else by_id[r["id"]].not_entered).append(name)

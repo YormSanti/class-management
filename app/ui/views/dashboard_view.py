@@ -78,6 +78,18 @@ def _short_date(day: date | None) -> str:
     return f"{day.day} {day:%b}" if day else "No date"
 
 
+def submitted_tip(a: AssignmentStats) -> str:
+    """Who has no score for a recent assignment: nothing entered yet, or exempt."""
+    if not a.not_entered and not a.exempt:
+        return "Everyone has a score"
+    lines = []
+    if a.not_entered:
+        lines.append("Nothing entered yet:\n" + "\n".join(a.not_entered))
+    if a.exempt:
+        lines.append("Exempt:\n" + "\n".join(a.exempt))
+    return "\n\n".join(lines)
+
+
 class Meter(QWidget):
     """A horizontal bar showing value / maximum."""
 
@@ -596,9 +608,12 @@ class DashboardView(QWidget):
             meter = Meter(width=70, height=6)
             meter.set_value(a.submitted, active_students, "accent" if a.submitted >= active_students else "warn")
             submitted.addWidget(meter)
-            submitted.addWidget(style.label(f"{a.submitted}/{active_students}", 0.92, muted=True))
+            count = style.label(f"{a.submitted}/{active_students}", 0.92, muted=True)
+            submitted.addWidget(count)
             submitted.addStretch()
             grid.addLayout(submitted, row, 3)
+            meter.setToolTip(submitted_tip(a))
+            count.setToolTip(meter.toolTip())
 
             average = style.label("—" if a.average_percent is None else f"{a.average_percent:.0f}%", bold=True)
             average.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

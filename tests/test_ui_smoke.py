@@ -3205,3 +3205,29 @@ def test_dashboard_grade_rows_name_who_has_each_letter(window: MainWindow, roste
     meter, count = window.dashboard_view.grade_rows["A"]
     assert count.text() == "1" and count.toolTip() == meter.toolTip() == "A:\nAda Lovelace 90%"
     assert window.dashboard_view.grade_rows["B"][1].toolTip() == ""
+
+
+def test_pointing_at_submitted_names_who_has_no_score(window: MainWindow, roster: RosterService):
+    from datetime import date
+
+    from app.models import Assignment, Category
+    from app.ui.views.dashboard_view import Meter, submitted_tip
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    ada = roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace")).id
+    roster.save_student(Student(class_id=class_id, first_name="Bob", last_name="Smith"))
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    grades = window.gradebook_view.grades
+    tests = grades.save_category(Category(maths, "Tests", 100)).id
+    test = grades.save_assignment(Assignment(maths, tests, "Test 1", 10, date.today())).id
+    grades.enter_score(test, ada, "8")
+    window.select_class(class_id)
+    window.dashboard_view.refresh()
+    tips = [m.toolTip() for m in window.dashboard_view.findChildren(Meter)]
+    assert "Nothing entered yet:\nBob Smith" in tips  # the meters of earlier refreshes wait to be deleted
+
+    [stats] = window.dashboard_view.dashboard.summary(class_id, date.today()).recent_assignments
+    stats.not_entered, stats.exempt = [], []
+    assert submitted_tip(stats) == "Everyone has a score"
+    stats.not_entered, stats.exempt = ["Bob Smith"], ["Cy Adams"]
+    assert submitted_tip(stats) == "Nothing entered yet:\nBob Smith\n\nExempt:\nCy Adams"
