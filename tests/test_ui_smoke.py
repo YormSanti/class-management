@@ -3231,3 +3231,29 @@ def test_pointing_at_submitted_names_who_has_no_score(window: MainWindow, roster
     assert submitted_tip(stats) == "Everyone has a score"
     stats.not_entered, stats.exempt = ["Bob Smith"], ["Cy Adams"]
     assert submitted_tip(stats) == "Nothing entered yet:\nBob Smith\n\nExempt:\nCy Adams"
+
+
+def test_go_to_class_lists_every_class_newest_year_first(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    old = roster.save_class(SchoolClass(name="8A", term="2025-2026")).id
+    b = roster.save_class(SchoolClass(name="7B", term="2026-2027")).id
+    roster.save_class(SchoolClass(name="10A", term="2026-2027"))
+    window.select_class(b)
+    window.show_page("Seating")
+    asked = []
+
+    def pick(_parent, _title, _label, items, current, _editable):
+        asked.append((items, current))
+        return "8A (2025-2026)", True
+
+    monkeypatch.setattr(QInputDialog, "getItem", pick)
+    window.go_to_class()
+    assert asked == [(["7B (2026-2027)", "10A (2026-2027)", "8A (2025-2026)"], 0)]
+    assert window.class_id == old
+    assert window.stack.currentWidget() is window.seating_view  # the page stays
+    assert window.statusBar().currentMessage() == "Class: 8A (2025-2026)"
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("", False))
+    window.go_to_class()
+    assert window.class_id == old  # cancelled

@@ -238,6 +238,8 @@ class MainWindow(QMainWindow):
         previous_class.setShortcut(QKeySequence("Ctrl+Shift+PgUp"))
         next_class = view_menu.addAction("&Next class", lambda: self.step_class(1))
         next_class.setShortcut(QKeySequence("Ctrl+Shift+PgDown"))
+        go_to_class = view_menu.addAction("&Go to class…", self.go_to_class)
+        go_to_class.setShortcut(QKeySequence("Ctrl+G"))
 
         help_menu = self.menuBar().addMenu("&Help")
         shortcuts = help_menu.addAction("&Keyboard shortcuts", self.show_shortcuts)
@@ -459,6 +461,22 @@ class MainWindow(QMainWindow):
         chosen = classes[(ids.index(current.id) + step) % len(ids)]
         self.select_class(chosen.id)
         self.statusBar().showMessage(f"Class: {chosen.display_name}", 4000)
+
+    def go_to_class(self) -> None:
+        """Ask which class to switch to, from every school year, newest first; the page shown stays."""
+        order = {term: i for i, term in enumerate(self.roster.list_terms())}
+        classes = sorted(self.roster.list_classes(), key=lambda c: order.get(c.term, len(order)))
+        if not classes:
+            self.statusBar().showMessage("There is no class yet: create one in Manage classes", 4000)
+            return
+        names = [c.display_name for c in classes]
+        ids = [c.id for c in classes]
+        current = ids.index(self.class_id) if self.class_id in ids else 0
+        name, ok = QInputDialog.getItem(self, "Go to class", "Class:", names, current, False)
+        if ok:
+            chosen = classes[names.index(name)]
+            self.select_class(chosen.id)
+            self.statusBar().showMessage(f"Class: {chosen.display_name}", 4000)
 
     def new_class(self, term: str | None = None) -> None:
         """Ask for a new class, suggesting `term` (default: the newest school year)."""
