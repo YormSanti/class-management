@@ -2228,6 +2228,25 @@ def test_help_menu_lists_the_keyboard_shortcuts(window: MainWindow, monkeypatch:
     assert any(table.item(r, 1).text() == "Ctrl+Shift+B" for r in range(table.rowCount()))
 
 
+def test_keyboard_shortcuts_can_be_found_by_what_they_do(qapp: QApplication):
+    from app.ui.dialogs.shortcuts_dialog import SHORTCUTS, ShortcutsDialog
+
+    dialog = ShortcutsDialog()
+    table = dialog.table
+    shown = lambda: [table.item(r, 1).text() for r in range(table.rowCount()) if not table.isRowHidden(r)]  # noqa: E731
+    dialog.search.setText("seating undo")
+    assert shown() == ["Ctrl+Z", "Ctrl+Y"]  # undo, and redo what was undone
+    dialog.search.setText("CTRL+SHIFT+B")
+    assert shown() == ["Ctrl+Shift+B"]
+    assert dialog.none_found.isHidden()
+    dialog.search.setText("teleport")
+    assert shown() == []
+    assert not dialog.none_found.isHidden() and "teleport" in dialog.none_found.text()
+    dialog.search.clear()
+    assert len(shown()) == len(SHORTCUTS)
+    assert dialog.none_found.isHidden()
+
+
 def test_f5_reloads_the_page_shown(window: MainWindow, roster: RosterService):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest

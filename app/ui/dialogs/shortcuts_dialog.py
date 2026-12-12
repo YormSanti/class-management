@@ -3,11 +3,15 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QHeaderView,
+    QLabel,
+    QLineEdit,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
+
+from app.services.roster import fold
 
 # (where, keys, what they do); keep in step with the shortcuts set up on each page.
 SHORTCUTS: tuple[tuple[str, str, str], ...] = (
@@ -76,8 +80,16 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def shortcut_matches(row: tuple[str, str, str], text: str) -> bool:
+    """True if every word of `text` is in the place, the keys or what they do, e.g.
+    "seating undo" or "ctrl+f", ignoring case and accents."""
+    wanted = fold(text).split()
+    haystack = fold(" ".join(row))
+    return all(word in haystack for word in wanted)
+
+
 class ShortcutsDialog(QDialog):
-    """Every keyboard shortcut of the app, by page."""
+    """Every keyboard shortcut of the app, by page, with a box to find one."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -97,8 +109,27 @@ class ShortcutsDialog(QDialog):
             for col, text in enumerate(values):
                 self.table.setItem(row, col, QTableWidgetItem(text))
 
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Find a key or what it does, e.g. undo or seating")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter)
+        self.none_found = QLabel()
+        self.none_found.hide()
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
+        layout.addWidget(self.search)
         layout.addWidget(self.table)
+        layout.addWidget(self.none_found)
         layout.addWidget(buttons)
+        self.setTabOrder(self.search, self.table)
+        self.search.setFocus()  # type straight away to find a shortcut
+
+    def filter(self, text: str) -> None:
+        """Show only the shortcuts matching what is typed in the find box."""
+        for row, values in enumerate(SHORTCUTS):
+            self.table.setRowHidden(row, not shortcut_matches(values, text))
+        found = sum(not self.table.isRowHidden(r) for r in range(self.table.rowCount()))
+        self.none_found.setText(f"No shortcut matches “{text.strip()}”.")
+        self.none_found.setVisible(not found)

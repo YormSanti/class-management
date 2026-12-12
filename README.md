@@ -31,7 +31,7 @@ Problems are logged to `classroom.log` in the settings folder (next to `config.j
 
 ## Keyboard
 
-**Help → Keyboard shortcuts** (F1) lists them all. The main ones: Ctrl+1 … Ctrl+7 switch
+**Help → Keyboard shortcuts** (F1) lists them all; type in its box to find one, e.g. "undo". The main ones: Ctrl+1 … Ctrl+7 switch
 pages, Ctrl+Shift+Page Down / Page Up go to the next or previous class of the school year
 (**View → Next class**), Ctrl+G goes to any class (**View → Go to class…**), F5 reloads
 the page, Ctrl+Shift+B backs up.
