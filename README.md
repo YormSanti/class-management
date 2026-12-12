@@ -80,6 +80,13 @@ On the Manage classes page:
   in it. Right-clicking a student, class or subject lists what can be done, e.g. a student's
   scores in the gradebook of the current subject.
 
+## Dashboard
+
+The Dashboard gives the current class at a glance: its key numbers, the last days'
+attendance, the students who need attention, each subject's average, the grade distribution
+and the latest assignments. Clicking a key number opens its page, e.g. **Missing work** the
+gradebook; clicking a day opens its register and clicking an assignment its gradebook column.
+
 ## Classes and students
 
 A pasted list can have one student per line (`Ada Lovelace`, `Lovelace, Ada` or

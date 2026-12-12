@@ -2080,7 +2080,7 @@ def test_clicking_a_student_who_needs_attention_shows_their_history(
     monkeypatch.setattr(AttendanceHistoryDialog, "exec", lambda dialog: shown.append(dialog) or 0)
     window.select_class(class_id)
     window.show_page("Dashboard")
-    (row,) = window.dashboard_view.findChildren(ClickableRow)
+    (row,) = [x for x in window.dashboard_view.findChildren(ClickableRow) if x.objectName() == "AttentionRow"]
     QTest.mouseClick(row, Qt.MouseButton.LeftButton)
     assert window.stack.currentWidget() is window.attendance_view
     assert shown and shown[0].windowTitle() == "Attendance · Ada Lovelace"
@@ -2090,7 +2090,26 @@ def test_dashboard_numbers_explain_themselves(window: MainWindow):
     from app.ui.views.dashboard_view import KPI_HELP
 
     for name, (value, sub) in window.dashboard_view.kpis.items():
-        assert value.toolTip() == sub.toolTip() == KPI_HELP[name]
+        assert value.toolTip() == sub.toolTip()
+        assert value.toolTip().startswith(KPI_HELP[name] + "\nClick to open ")
+
+
+def test_clicking_a_key_number_opens_its_page(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window.select_class(roster.save_class(SchoolClass(name="7B")).id)
+    view = window.dashboard_view
+    for name, page in (
+        ("Active students", window.classes_view),
+        ("Attendance this week", window.attendance_view),
+        ("Class average", window.rankings_view),
+        ("Missing work", window.gradebook_view),
+    ):
+        window.show_page("Dashboard")
+        cell = view.kpi_cells[name]
+        QTest.mouseClick(cell, Qt.MouseButton.LeftButton, pos=QPoint(5, 5))
+        assert window.stack.currentWidget() is page, name
 
 
 def test_dashboard_links_to_todays_register_until_it_is_taken(window: MainWindow, roster: RosterService, monkeypatch):

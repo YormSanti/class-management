@@ -53,6 +53,12 @@ KPI_HELP = {
     ),
     "Missing work": "Scores not entered for assignments dated before today, over all active students.",
 }
+KPI_PAGE = {  # the page a click on a key number opens
+    "Active students": "Manage classes",
+    "Attendance this week": "Attendance",
+    "Class average": "Rankings",
+    "Missing work": "Gradebook",
+}
 
 
 def _clear(layout: QGridLayout | QVBoxLayout | QHBoxLayout) -> None:
@@ -274,24 +280,29 @@ class DashboardView(QWidget):
         kpi_layout.setContentsMargins(0, 0, 0, 0)
         kpi_layout.setSpacing(0)
         self.kpis: dict[str, tuple[QLabel, QLabel]] = {}
+        self.kpi_cells: dict[str, ClickableRow] = {}
         for i, name in enumerate(("Active students", "Attendance this week", "Class average", "Missing work")):
             if i:
                 line = QFrame()
                 line.setObjectName("Divider")
                 line.setFixedWidth(1)
                 kpi_layout.addWidget(line)
-            cell = QVBoxLayout()
+            frame = ClickableRow()
+            frame.setCursor(Qt.CursorShape.PointingHandCursor)
+            frame.clicked.connect(lambda page=KPI_PAGE[name]: self.navigate_requested.emit(page))
+            cell = QVBoxLayout(frame)
             cell.setContentsMargins(20, 16, 20, 16)
             cell.setSpacing(4)
             title, value, sub = style.label(name, 0.92, muted=True), style.label("—", 2.1), style.label("", 0.85, muted=True)
             sub.setWordWrap(True)
             for text in (title, value, sub):
-                text.setToolTip(KPI_HELP[name])
+                text.setToolTip(f"{KPI_HELP[name]}\nClick to open {KPI_PAGE[name]}.")
             cell.addWidget(title)
             cell.addWidget(value)
             cell.addWidget(sub)
             cell.addStretch()
-            kpi_layout.addLayout(cell, stretch=1)
+            kpi_layout.addWidget(frame, stretch=1)
+            self.kpi_cells[name] = frame
             self.kpis[name] = (value, sub)
 
         # --- attendance chart + needs attention ---
