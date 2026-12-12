@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.services.roster import RosterService, matches
+from app.services.roster import RosterService, matches, student_tip
 from app.models import SeatLayout
 from app.services.export import seating_plan_html, seating_tsv
 from app.services.seating import SeatingError, SeatingPlan, SeatingService
@@ -43,14 +43,6 @@ HINT = (
     "to move them; if it's taken, the two swap. Delete takes a student out of their seat; "
     "right-click a free seat if there's no desk there, e.g. an aisle."
 )
-
-
-def student_tip(student) -> str:
-    """The student's full name and number, and their notes, which often matter for a seat,
-    e.g. "Glasses: sits at the front"."""
-    first = student.full_name + (f" · No. {student.student_no}" if student.student_no else "")
-    notes = student.notes.strip()
-    return f"{first}\n{notes}" if notes else first
 
 
 class SeatingView(QWidget):

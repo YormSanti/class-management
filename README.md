@@ -109,6 +109,7 @@ in red, here and on the dashboard. Clicking **Average** lists the best average f
 choosing Excel workbooks as the file type, as an `.xlsx` file with the names kept in view.
 An empty cell of a dated assignment counts as missing work once the date has passed: it is
 shaded in the gradebook and counted on the dashboard. An exempt one isn't missing.
+Pointing at a student's name shows their number and notes, e.g. "Extra time in tests".
 
 New school year, **Copy…** and Copy subjects bring each subject's categories along.
 

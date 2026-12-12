@@ -788,3 +788,13 @@ def test_work_due_before_today_with_nothing_entered_is_shaded_as_missing(window:
     missing.setText("7")
     assert view.table.item(1, essay).background().style() == Qt.BrushStyle.NoBrush
     assert "missing" not in view.summary.text()
+
+
+def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    class_id = window.class_id
+    roster.save_student(Student(class_id, "Ada", "Lovelace", "12", notes="Extra time in tests", id=ada))
+    view = window.gradebook_view
+    view.refresh()
+    assert view.table.item(0, 0).toolTip() == "Ada Lovelace · No. 12\nExtra time in tests"
+    assert view.table.item(1, 0).toolTip() == "Bob Smith"

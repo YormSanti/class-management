@@ -36,7 +36,7 @@ from app.services.gradebook import (
 )
 from app.services.dashboard import letter_grade
 from app.services.export import write_gradebook_csv, write_gradebook_xlsx
-from app.services.roster import RosterService, matches
+from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
 from app.ui.dialogs.assignment_dialog import AssignmentDialog
 from app.ui.dialogs.categories_dialog import CategoriesDialog
@@ -491,6 +491,7 @@ class GradebookView(QWidget):
             name = QTableWidgetItem(student.full_name)
             name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
             name.setData(STUDENT_ID, student.id)
+            name.setToolTip(student_tip(student))  # e.g. notes about extra time in tests
             table.setItem(row, 0, name)
             for col, assignment in enumerate(sheet.assignments, start=1):
                 table.setItem(row, col, self._score_item(assignment.id, student.id))
