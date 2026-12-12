@@ -277,6 +277,48 @@ def history_text(history: StudentHistory, register_name: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def history_html(history: StudentHistory, register_name: str, printed: date | None = None) -> str:
+    """A student's attendance in one register as a printable page, e.g. for a meeting with
+    parents: the totals, each month's totals and rate, newest first, and every day not
+    present, oldest first, with its note."""
+    printed = printed or date.today()
+    cell = 'style="border: 1px solid #999; padding: 3px 6px; text-align: center;"'
+    text = 'style="border: 1px solid #999; padding: 3px 6px; text-align: left;"'
+    table = '<table width="100%" style="border-collapse: collapse;" cellspacing="0">'
+    statuses = ("present", "late", "absent", "excused")
+    counts, rate = history.counts(), history.rate
+    totals = " · ".join(f"{counts[s]} {s}" for s in statuses)
+    totals += "" if rate is None else f" · attendance {rate:.0f}%"
+    months = [f"<tr><th {text}>Month</th>" + "".join(f"<th {cell}>{s.capitalize()}</th>" for s in statuses)
+              + f"<th {cell}>Rate</th></tr>"]  # fmt: skip
+    for first, month in history.by_month():
+        month_rate = attendance_rate(month)
+        months.append(
+            f"<tr><td {text}>{first:%B %Y}</td>" + "".join(f"<td {cell}>{month[s]}</td>" for s in statuses)
+            + f"<td {cell}>{'—' if month_rate is None else f'{month_rate:.0f}%'}</td></tr>"
+        )  # fmt: skip
+    days = [f"<tr><th {text}>Day</th><th {text}>Status</th><th {text}>Note</th></tr>"]
+    for record in sorted(history.not_present, key=lambda r: r.date):
+        day = record.date
+        days.append(
+            f"<tr><td {text}>{day:%a} {day.day} {day:%b %Y}</td><td {text}>{record.status.value.capitalize()}</td>"
+            f"<td {text}>{html.escape(record.note)}</td></tr>"
+        )
+    body = [
+        f'<h2 style="margin-bottom: 2px;">{html.escape(history.student.full_name)}</h2>',
+        f'<p style="color: #555;">{html.escape(register_name)} register · printed '
+        f"{printed.day} {printed:%B} {printed.year}</p>",
+        f"<p><b>{totals}</b></p>",
+    ]
+    if history.records:
+        body += ['<h3 style="margin-bottom: 2px;">By month</h3>', table + "".join(months) + "</table>"]
+        body.append('<h3 style="margin-bottom: 2px;">Days not present</h3>')
+        body.append(table + "".join(days) + "</table>" if history.not_present else "<p>Present every marked day.</p>")
+    else:
+        body.append("<p>No marks yet in this register.</p>")
+    return '<html><body style="font-family: sans-serif; font-size: 10pt;">' + "".join(body) + "</body></html>"
+
+
 def absence_report(register: DayRegister, title: str) -> str:
     """The day's register as short text for the school office, e.g.
 

@@ -2464,6 +2464,32 @@ def test_history_dialog_exports_the_students_marks(
     ]
 
 
+def test_history_dialog_saves_a_pdf_to_print(
+    qapp: QApplication, roster: RosterService, conn: sqlite3.Connection, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from datetime import date
+
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    ada = roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace")).id
+    service = _attendance(conn)
+    assert not AttendanceHistoryDialog(service.student_history(ada), "Daily (homeroom)").pdf_button.isEnabled()
+    service.mark(ada, date(2026, 11, 2), "absent")
+    dialog = AttendanceHistoryDialog(service.student_history(ada), "Daily (homeroom)")
+    assert dialog.pdf_button.isEnabled()
+    asked, infos = [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(tmp_path / "ada"), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    dialog.pdf_button.click()
+    assert Path(asked[0]).name == "Ada Lovelace attendance Daily (homeroom).pdf"
+    assert (tmp_path / "ada.pdf").read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the attendance of Ada Lovelace to")
+
+
 def test_attendance_copies_the_days_absences(
     window: MainWindow, roster: RosterService, conn: sqlite3.Connection, qapp: QApplication
 ):

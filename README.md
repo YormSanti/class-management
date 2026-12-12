@@ -41,7 +41,8 @@ On the Attendance page's Day tab:
 
 - P, L, A and E (or 1 to 4; Space for present) mark the selected student and move to the next.
 - Delete clears a mark, N writes a note (↑ ↓ go to the next note), U goes to the next student not marked yet.
-- D marks the student for several days at once, e.g. a sick note; H shows their history.
+- D marks the student for several days at once, e.g. a sick note; H shows their history,
+  which **Save PDF…** saves to print, e.g. for a meeting with parents.
 - Ctrl+Enter marks the rest present, Ctrl+Shift+C copies the day's absences for the school office.
 - Ctrl+F finds a student, Alt+← / Alt+→ change the day, Alt+Home goes to today.
 - Ctrl+Z undoes and Ctrl+Y redoes.
@@ -56,8 +57,9 @@ On the Gradebook page, type a score in a cell and press Enter to go to the next 
 and from a spreadsheet (one value pasted over several selected cells goes in each), Ctrl+Z
 undoes, Ctrl+F finds a student and Ctrl+N adds an assignment. Ctrl+Page Down / Page Up go
 to the gradebook of the next or previous subject of the class. Right-clicking selected scores
-marks them exempt or clears them; right-clicking a name offers the student's attendance history. Double-click a column header
-to edit the assignment; right-click it to fill its empty cells or delete it.
+marks them exempt or clears them; right-clicking a name offers the student's attendance
+history. Double-click a column header to edit the assignment; right-click it to fill its
+empty cells or delete it.
 
 On the Rankings page, Alt+R chooses what to rank by: all subjects or one of them,
 Ctrl+F finds a student's place and Ctrl+C copies the ranking for a spreadsheet. Enter or a

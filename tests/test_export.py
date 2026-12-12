@@ -246,6 +246,30 @@ def test_history_text_lists_the_days_not_present_oldest_first():
     )
 
 
+def test_history_html_lists_the_totals_each_month_and_the_days_not_present():
+    from app.models import AttendanceRecord
+    from app.services.attendance import StudentHistory
+    from app.services.export import history_html
+
+    student = Student(class_id=1, first_name="Ada", last_name="<Lovelace>")
+    records = [AttendanceRecord(1, date(2026, 11, 4), AttendanceStatus.LATE),
+               AttendanceRecord(1, date(2026, 11, 3), AttendanceStatus.ABSENT, "Flu & cold"),
+               AttendanceRecord(1, date(2026, 10, 30), AttendanceStatus.PRESENT)]  # fmt: skip
+    page = history_html(StudentHistory(student, records), "Daily (homeroom)", printed=date(2026, 11, 28))
+    assert "&lt;Lovelace&gt;</h2>" in page
+    assert "Daily (homeroom) register · printed 28 November 2026" in page
+    assert "1 present · 1 late · 1 absent · 0 excused · attendance 67%" in page
+    assert page.index("November 2026") < page.index("October 2026")  # newest month first
+    assert ">50%<" in page and ">100%<" in page  # November's rate, then October's
+    assert page.index("Tue 3 Nov 2026") < page.index("Wed 4 Nov 2026")  # days oldest first
+    assert "Flu &amp; cold" in page and "Fri 30 Oct" not in page  # present days aren't listed
+
+    nothing = history_html(StudentHistory(student, []), "Maths", printed=date(2026, 11, 28))
+    assert "No marks yet in this register." in nothing and "By month" not in nothing
+    present = history_html(StudentHistory(student, records[2:]), "Maths", printed=date(2026, 11, 28))
+    assert "Present every marked day." in present
+
+
 def test_attendance_period_html():
     from app.services.attendance import PeriodRow, PeriodSummary
     from app.services.export import attendance_period_html
