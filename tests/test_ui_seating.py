@@ -523,3 +523,27 @@ def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, 
     assert view.grid.item(0, 0).toolTip() == "Ada Lovelace · No. 12\nGlasses: sits at the front"
     assert view.grid.item(0, 1).toolTip() == ""  # a free seat
     assert view.unseated.item(0).toolTip() == "Bob Smith"
+
+
+def test_ctrl_page_down_and_up_show_the_next_and_previous_plan(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    class_id, tests, _ids = _seated_class(window, roster)
+    view = window.seating_view
+    groups = view.seating.save_layout(SeatLayout(class_id, "Groups", 3, 4)).id
+    view.refresh()
+    window.show_page("Seating")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    view.grid.setFocus()
+    assert view.layout_id == tests
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyClick(view.grid, Qt.Key.Key_PageDown, ctrl)
+    assert view.layout_id == groups
+    assert view.grid.rowCount() == 3
+    QTest.keyClick(view.grid, Qt.Key.Key_PageDown, ctrl)  # round to the first
+    assert view.layout_id == tests
+    QTest.keyClick(view.grid, Qt.Key.Key_PageUp, ctrl)
+    assert view.layout_id == groups
+    assert window.class_id == class_id

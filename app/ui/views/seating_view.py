@@ -67,7 +67,9 @@ class SeatingView(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.subtitle)
         self.layout_combo = QComboBox()
-        self.layout_combo.setToolTip("The class's seating plans, e.g. one for tests and one for group work")
+        self.layout_combo.setToolTip(
+            "The class's seating plans, e.g. one for tests and one for group work (Ctrl+Page Down / Up)"
+        )
         self.layout_combo.currentIndexChanged.connect(self._layout_picked)
         plan_label = QLabel("&Plan")
         plan_label.setBuddy(self.layout_combo)
@@ -193,6 +195,11 @@ class SeatingView(QWidget):
             redo = QShortcut(QKeySequence(keys), self)
             redo.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             redo.activated.connect(self.redo)
+        # Ctrl+Shift+Page Down / Up go to the next class; without Shift, to the next plan.
+        for keys, step in (("Ctrl+PgDown", 1), ("Ctrl+PgUp", -1)):
+            plan = QShortcut(QKeySequence(keys), self)
+            plan.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            plan.activated.connect(lambda step=step: self.step_layout(step))
 
         # --- empty states ---
         self.empty_label = QLabel()
@@ -283,6 +290,12 @@ class SeatingView(QWidget):
         if layout_id is not None and layout_id != self.layout_id:
             self.layout_id = layout_id
             self.refresh()
+
+    def step_layout(self, step: int) -> None:
+        """Show the class's next (1) or previous (-1) seating plan, round from the last to the first."""
+        count = self.layout_combo.count()
+        if count > 1:
+            self.layout_combo.setCurrentIndex((self.layout_combo.currentIndex() + step) % count)
 
     def new_layout(self) -> None:
         if self.class_id is None:

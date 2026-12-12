@@ -143,7 +143,7 @@ room, asking first if a smaller room would leave someone without a seat (Ctrl+Z 
 room back with everyone in their seat), **Copy…** starts
 a new plan from the one shown with everyone in the same seat, and **Save PDF…** saves the
 plan to print, e.g. for a substitute teacher. The plan last shown in each class is shown
-again next time.
+again next time; Ctrl+Page Down / Page Up show the class's next or previous plan.
 
 Rooms aren't always full rows: right-click a free seat and choose **No desk here** for an
 aisle or a gap. Nobody is seated there, not even by Seat the rest or Shuffle, and the

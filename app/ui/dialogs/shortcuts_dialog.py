@@ -58,6 +58,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Seating", "Shift+F10", "List what can be done with the selected seat, e.g. say there's no desk"),
     ("Seating", "Ctrl+F", "Find a student's seat by name or number; Enter goes to it"),
     ("Seating", "Ctrl+C", "Copy the plan as a table of names, to paste into a spreadsheet"),
+    ("Seating", "Ctrl+Page Down  Ctrl+Page Up", "Show the class's next or previous seating plan"),
     ("Seating", "Ctrl+Z", "Undo the last change to the plan"),
     ("Seating", "Ctrl+Y", "Redo what was undone"),
     ("Manage classes", "F2", "Edit the selected class"),
