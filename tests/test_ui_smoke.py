@@ -1863,6 +1863,38 @@ def test_back_up_now_remembers_the_folder(
     assert Path(asked[1]).parent == usb
 
 
+def test_settings_page_says_when_a_copy_was_last_saved_elsewhere(
+    qapp: QApplication, conn: sqlite3.Connection, roster: RosterService, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from datetime import datetime
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFileDialog
+
+    from app.ui.views.settings_view import last_backup_text
+
+    dashboard = DashboardService(DashboardRepository(conn), StudentRepository(conn), SubjectRepository(conn))
+    settings = QSettings(str(tmp_path / "window.ini"), QSettings.Format.IniFormat)
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(usb / "copy"), ""))
+    window = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    label = window.settings_view.last_backup_label
+    assert label.text() == "No copy saved elsewhere yet: Back up now saves one, e.g. on a USB stick."
+    window.back_up_now()
+    assert label.text().startswith("Last copy saved elsewhere: ")
+    assert label.text().endswith(f", in {usb}")
+    window.close()
+
+    assert last_backup_text((datetime(2026, 12, 11, 14, 5), "E:\\")) == (
+        "Last copy saved elsewhere: Friday 11 December 2026, 14:05, in E:\\"
+    )
+    nothing_kept = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path))
+    assert nothing_kept.settings_view.last_backup_label.isHidden()  # no settings to remember it in
+    nothing_kept.close()
+
+
 def test_attendance_month_tooltip_shows_the_note(window: MainWindow, roster: RosterService):
     from datetime import date
 

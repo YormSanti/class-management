@@ -23,8 +23,9 @@ before it is kept.
 To go back to one, select it on the Settings page and press **Restore…**; a copy saved
 elsewhere with **File → Back up now…** (e.g. on a USB stick) can be restored with
 **Restore from file…**. Either way the current data is first saved as a backup marked
-"from just before a restore". **Check for damage** on the Settings page runs SQLite's
-integrity check on demand.
+"from just before a restore". The Settings page also says when **Back up now** last saved a
+copy, and where. **Check for damage** on the Settings page runs SQLite's integrity check on
+demand.
 
 Problems are logged to `classroom.log` in the settings folder (next to `config.json`);
 **File → Open log file** opens it.

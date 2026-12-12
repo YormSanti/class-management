@@ -110,7 +110,13 @@ class MainWindow(QMainWindow):
             seating = SeatingService(SeatingRepository(conn), StudentRepository(conn), ClassRepository(conn))
         self.seating_view = SeatingView(seating, roster)
         self.seating_view.history_requested.connect(self.show_attendance_history)
-        self.settings_view = SettingsView(config, save_config, restore_backup, describe_data=roster.describe_data)
+        self.settings_view = SettingsView(
+            config,
+            save_config,
+            restore_backup,
+            describe_data=roster.describe_data,
+            last_backup=self._last_backup if settings is not None else None,
+        )
         self.settings_view.restored.connect(self._data_replaced)
         self.settings_view.close_requested.connect(self.close)
         self.settings_view.back_up_requested.connect(self.back_up_now)
@@ -269,6 +275,15 @@ class MainWindow(QMainWindow):
             self.settings.setValue("backup/folder", str(dest.parent))  # e.g. the USB stick, next time
             self.settings.setValue("backup/last", datetime.now().isoformat(timespec="seconds"))
         self.statusBar().showMessage(f"Backup saved to {dest}", 10_000)
+        self.settings_view.refresh()
+
+    def _last_backup(self) -> tuple[datetime, str] | None:
+        """When Back up now last saved a copy and to which folder; None if it never did."""
+        try:
+            when = datetime.fromisoformat(str(self.settings.value("backup/last", "")))
+        except ValueError:
+            return None
+        return when, str(self.settings.value("backup/folder", ""))
 
     def _remind_to_back_up(self, now: datetime | None = None) -> None:
         """Suggest Back up now in the status bar if no copy was saved elsewhere lately."""
