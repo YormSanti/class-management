@@ -318,3 +318,24 @@ def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, 
     view.refresh()
     assert view.table.item(0, 1).toolTip() == "Bob Smith · No. 7\nMoved up from 6A"
     assert view.table.item(1, 1).toolTip() == "Ada Lovelace"
+
+
+def test_right_clicking_a_student_offers_their_scores_and_attendance(window: MainWindow, roster: RosterService):
+    _class_id, test, ids = _ranked_class(window, roster)
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    window.show_page("Rankings")
+    assert view.student_menu(99) is None
+    actions = {a.text().split("\t")[0]: a for a in view.student_menu(1).actions() if a.text()}
+    assert list(actions) == ["Scores in the gradebook", "Attendance history…", "Copy the ranking"]
+    actions["Scores in the gradebook"].trigger()
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook
+    assert gradebook.student_at(gradebook.table.currentRow()) == ids["Ada"]  # second best
+
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    window.show_page("Rankings")
+    {a.text(): a for a in view.student_menu(3).actions()}["Attendance history…"].trigger()
+    assert shown == [ids["Cy"]]  # after Bob, Ada and Dee Ward, unranked, listed by last name
+    assert window.stack.currentWidget() is window.attendance_view

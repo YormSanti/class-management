@@ -103,6 +103,7 @@ class MainWindow(QMainWindow):
         self.rankings_view.navigate_requested.connect(self.show_page)
         self.rankings_view.subject_selected.connect(self.select_subject)
         self.rankings_view.student_requested.connect(self.show_student_scores)
+        self.rankings_view.history_requested.connect(self.show_attendance_history)
         if seating is None:
             conn = roster.classes.conn
             seating = SeatingService(SeatingRepository(conn), StudentRepository(conn), ClassRepository(conn))

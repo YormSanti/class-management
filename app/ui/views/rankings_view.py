@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -58,6 +59,7 @@ class RankingsView(QWidget):
     navigate_requested = Signal(str)  # a page name, e.g. "Gradebook"
     subject_selected = Signal(int)  # picked under Rank by: make it the current subject
     student_requested = Signal(int)  # a student to show in the current subject's gradebook
+    history_requested = Signal(int)  # a student whose attendance history to show
 
     def __init__(self, rankings: RankingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -143,6 +145,8 @@ class RankingsView(QWidget):
         layout.addWidget(self.pages, stretch=1)
         self.setStyleSheet(style.card_stylesheet(self))
         self.table.cellActivated.connect(self._open_student)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_menu)
         copy = QShortcut(QKeySequence.StandardKey.Copy, self)
         copy.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         copy.activated.connect(self.copy_ranking)
@@ -168,6 +172,28 @@ class RankingsView(QWidget):
         students = [r.student for r in self.ranking.ranked] + self.ranking.unranked
         if 0 <= row < len(students):
             self.student_requested.emit(students[row].id)
+
+    def student_menu(self, row: int) -> QMenu | None:
+        """What can be done for the student of `row`, for a right-click on them."""
+        if self.ranking is None:
+            return None
+        students = [r.student for r in self.ranking.ranked] + self.ranking.unranked
+        if not 0 <= row < len(students):
+            return None
+        student = students[row]
+        menu = QMenu(self)
+        menu.addAction("Scores in the gradebook\tEnter", lambda: self.student_requested.emit(student.id))
+        menu.addAction("Attendance history…", lambda: self.history_requested.emit(student.id))
+        menu.addSeparator()
+        menu.addAction("Copy the ranking\tCtrl+C", self.copy_ranking)
+        return menu
+
+    def _show_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if index.isValid() and (menu := self.student_menu(index.row())):
+            self.table.selectRow(index.row())
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()
 
     def copy_ranking(self) -> None:
         """Copy the whole ranking, to paste into a spreadsheet."""
