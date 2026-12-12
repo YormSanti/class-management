@@ -23,7 +23,7 @@ from app.services.dashboard import letter_grade
 from app.services.export import ranking_html, ranking_tsv, write_ranking_csv, write_ranking_xlsx
 from app.services.gradebook import PASS_MARK, format_number
 from app.services.rankings import Ranking, RankingService
-from app.services.roster import RosterService, matches
+from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
 from app.ui.files import ask_save_path, write_pdf
 
@@ -325,6 +325,7 @@ class RankingsView(QWidget):
                 for col in (2, 3):
                     table.item(row, col).setForeground(style.color(self, "danger"))
             table.item(row, 2).setToolTip("\n".join(tips))
+            table.item(row, 1).setToolTip(student_tip(ranked.student))
             if ranked.shared:
                 others = [r.student.full_name for r in ranking.ranked if r.place == ranked.place and r is not ranked]
                 table.item(row, 0).setToolTip("Shared with " + ", ".join(others))
@@ -334,6 +335,7 @@ class RankingsView(QWidget):
             for col in range(len(COLUMNS)):
                 table.item(row, col).setForeground(muted)
                 table.item(row, col).setToolTip("Nothing scored yet")
+            table.item(row, 1).setToolTip(student_tip(student) + "\nNothing scored yet")
         self.summary.setText(
             self._summary_text() + " · Double-click a student to see their scores · Ctrl+C copies the ranking"
         )

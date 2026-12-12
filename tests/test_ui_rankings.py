@@ -66,7 +66,7 @@ def test_rankings_list_students_best_first_then_those_unscored(window: MainWindo
     assert view.summary.text().startswith(
         "3 students ranked · 1 under the pass mark of 60% · 1 with nothing scored yet, listed last · "
     )
-    assert view.table.item(3, 1).toolTip() == "Nothing scored yet"
+    assert view.table.item(3, 1).toolTip() == "Dee Ward\nNothing scored yet"
 
 
 def test_rankings_follow_scores_entered_in_the_gradebook(window: MainWindow, roster: RosterService):
@@ -308,3 +308,13 @@ def test_export_saves_the_ranking_as_an_excel_workbook_if_chosen(
     sheet = load_workbook(target).active
     assert sheet.title == "Maths"
     assert list(sheet.values)[1:3] == [(1, None, "Smith", "Bob", 90, "A"), (2, None, "Lovelace", "Ada", 70, "C")]
+
+
+def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, roster: RosterService):
+    class_id, test, ids = _ranked_class(window, roster)
+    roster.save_student(Student(class_id, "Bob", "Smith", "7", notes="Moved up from 6A", id=ids["Bob"]))
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.refresh()
+    assert view.table.item(0, 1).toolTip() == "Bob Smith · No. 7\nMoved up from 6A"
+    assert view.table.item(1, 1).toolTip() == "Ada Lovelace"
