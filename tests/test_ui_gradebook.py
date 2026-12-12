@@ -898,3 +898,17 @@ def test_right_clicking_scores_offers_to_exempt_clear_copy_or_paste_them(window:
     assert "&Exempt" in actions and not actions["C&lear"].isEnabled()  # Bob has no Homework score
     view.table.setCurrentCell(0, 0)
     assert view.cell_menu() is None  # a name, not a score
+
+
+def test_right_clicking_a_name_offers_the_students_attendance_history(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    assert view.student_menu(5) is None
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    [action] = view.student_menu(0).actions()
+    assert action.text() == "&Attendance history…"
+    action.trigger()
+    assert shown == [ada]
+    assert window.stack.currentWidget() is window.attendance_view

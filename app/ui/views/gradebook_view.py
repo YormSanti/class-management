@@ -96,6 +96,7 @@ class ScoreTable(QTableWidget):
 class GradebookView(QWidget):
     manage_subjects_requested = Signal()  # the class has no subject to grade yet
     subject_selected = Signal(int)  # Ctrl+Page Down / Up: make this subject the current one
+    history_requested = Signal(int)  # a student whose attendance history to show
 
     def __init__(self, grades: GradebookService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -435,13 +436,22 @@ class GradebookView(QWidget):
         paste.setEnabled(bool(QApplication.clipboard().text()))
         return menu
 
+    def student_menu(self, row: int) -> QMenu | None:
+        """What can be done for the student of `row`, for a right-click on their name."""
+        student_id = self.student_at(row)
+        if student_id is None:
+            return None
+        menu = QMenu(self)
+        menu.addAction("&Attendance history…", lambda: self.history_requested.emit(student_id))
+        return menu
+
     def _show_cell_menu(self, pos) -> None:
         index = self.table.indexAt(pos)
         if not index.isValid():
             return
         if not self.table.selectionModel().isSelected(index):
             self.table.setCurrentCell(index.row(), index.column())
-        if menu := self.cell_menu():
+        if menu := self.student_menu(index.row()) if index.column() == 0 else self.cell_menu():
             menu.exec(self.table.viewport().mapToGlobal(pos))
             menu.deleteLater()
 

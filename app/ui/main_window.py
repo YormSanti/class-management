@@ -96,6 +96,7 @@ class MainWindow(QMainWindow):
         dashboard.pass_mark = config.pass_mark
         self.gradebook_view.manage_subjects_requested.connect(self.show_subjects)
         self.gradebook_view.subject_selected.connect(self.select_subject)
+        self.gradebook_view.history_requested.connect(self.show_attendance_history)
         self.rankings_view = RankingsView(RankingService(grades), roster)
         self.rankings_view.rankings.method = config.ranking_method
         self.rankings_view.pass_mark = config.pass_mark
