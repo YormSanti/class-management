@@ -1428,8 +1428,30 @@ def test_right_click_menu_of_a_student_in_the_class_list(
     view._select(ada.id)
     menu = view.student_menu()
     actions = {a.text().split("\t")[0]: a for a in menu.actions() if a.text()}
-    assert list(actions) == ["Edit…", "Attendance history…", "Deactivate…", "Move to class…", "Delete…", "Copy the list"]
+    assert list(actions) == [
+        "Edit…", "Attendance history…", "Scores in the gradebook", "Deactivate…", "Move to class…", "Delete…",
+        "Copy the list",
+    ]  # fmt: skip
     assert not actions["Delete…"].isEnabled()  # attendance is recorded
+    assert not actions["Scores in the gradebook"].isEnabled()  # no subject yet
+
+
+def test_scores_in_the_gradebook_opens_the_students_row(window: MainWindow, roster: RosterService):
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    grace = roster.save_student(Student(class_id=class_id, first_name="Grace", last_name="Hopper"))
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    window.select_class(class_id)
+    window.gradebook_view.grades.add_categories(maths, [("Tests", 100)])
+    window.show_page("Manage classes")
+    view = window.classes_view.roster_view
+    view._select(grace.id)
+    actions = {a.text(): a for a in view.student_menu().actions()}
+    assert actions["Scores in the gradebook"].isEnabled()
+    actions["Scores in the gradebook"].trigger()
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook
+    assert gradebook.student_at(gradebook.table.currentRow()) == grace.id
 
 
 def test_the_next_student_is_selected_after_one_leaves_the_list(

@@ -75,7 +75,8 @@ On the Manage classes page:
   preview; Ctrl+C copies the students shown. In the Add student dialog, Ctrl+Enter saves
   and starts on the next student.
 - F2 edits the selected class or subject and Delete deletes it, while nothing is recorded
-  in it. Right-clicking a student, class or subject lists what can be done.
+  in it. Right-clicking a student, class or subject lists what can be done, e.g. a student's
+  scores in the gradebook of the current subject.
 
 ## Classes and students
 

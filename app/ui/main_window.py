@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self.classes_view = ClassesView(roster)
         self.classes_view.roster_view.create_class_requested.connect(lambda: self.new_class())
         self.classes_view.roster_view.history_requested.connect(self.show_attendance_history)
+        self.classes_view.roster_view.scores_requested.connect(self.show_student_scores)
         self.classes_view.roster_view.class_requested.connect(self.select_class)
         self.classes_view.class_selected.connect(self.select_class)
         self.classes_view.subject_selected.connect(self.select_subject)

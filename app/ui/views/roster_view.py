@@ -124,6 +124,7 @@ class RosterView(QWidget):
     create_class_requested = Signal()
     students_changed = Signal()  # a student was added, edited, deactivated or reactivated
     history_requested = Signal(int)  # a student whose attendance history to show
+    scores_requested = Signal(int)  # a student whose scores to show in the current subject's gradebook
     class_requested = Signal(int)  # a class to switch to, e.g. the one a student moved to
 
     def __init__(self, roster: RosterService, parent: QWidget | None = None):
@@ -541,6 +542,9 @@ class RosterView(QWidget):
         menu = QMenu(self)
         menu.addAction("Edit…\tF2", self.edit_selected)
         menu.addAction("Attendance history…", self._show_history)
+        scores = menu.addAction("Scores in the gradebook", lambda: self.scores_requested.emit(student.id))
+        # The gradebook lists active students, in a class with a subject.
+        scores.setEnabled(student.active and bool(self.roster.list_subjects(student.class_id)))
         menu.addSeparator()
         menu.addAction("Reactivate" if not student.active else "Deactivate…", self.toggle_active_selected)
         menu.addAction("Move to class…", self.transfer_selected)
