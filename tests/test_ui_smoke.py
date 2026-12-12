@@ -634,6 +634,36 @@ def test_class_and_subject_are_remembered(
     third.close()
 
 
+def test_the_subject_picked_in_each_class_is_remembered(
+    qapp: QApplication, conn: sqlite3.Connection, roster: RosterService, tmp_path: Path
+):
+    from PySide6.QtCore import QSettings
+
+    dashboard = DashboardService(DashboardRepository(conn), StudentRepository(conn), SubjectRepository(conn))
+    settings = QSettings(str(tmp_path / "window.ini"), QSettings.Format.IniFormat)
+    a = roster.save_class(SchoolClass(name="7A", term="2026-2027"), "Art").id
+    b = roster.save_class(SchoolClass(name="7B", term="2026-2027"), "Art").id
+    science_a = roster.save_subject(Subject(class_id=a, name="Science")).id
+    science_b = roster.save_subject(Subject(class_id=b, name="Science")).id
+
+    first = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    first.select_class(a)
+    first.select_subject(science_a)
+    first.select_class(b)
+    first.select_subject(science_b)
+    first.close()
+
+    second = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    second.select_class(a)
+    assert second.subject_id == science_a  # not Art, the first subject
+    second.close()
+
+    settings.setValue("session/class_subjects", f"junk {a}:x 999:1 {b}:{science_b}")
+    third = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    assert third._last_subject == {b: science_b, a: science_a}  # 7A: picked again at start, as last session
+    third.close()
+
+
 def test_back_up_now_copies_the_database(
     qapp: QApplication,
     conn: sqlite3.Connection,

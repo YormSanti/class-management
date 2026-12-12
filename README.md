@@ -109,7 +109,8 @@ finds "José".
 
 ## Grades
 
-Every subject of a class has its own gradebook. Assignments belong to a category with a
+Every subject of a class has its own gradebook. Going back to a class shows the subject last
+picked in it, also after a restart. Assignments belong to a category with a
 weight, e.g. Tests 50 and Homework 20; weights are compared with each other, so they
 needn't add up to 100. A new subject is offered Tests, Quizzes, Homework and Participation
 to start with, or **Categories…** sets up your own.

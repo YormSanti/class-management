@@ -77,7 +77,7 @@ class MainWindow(QMainWindow):
         self.settings = settings
         self.class_id: int | None = None
         self.subject_id: int | None = None
-        self._last_subject: dict[int, int] = {}  # class id -> subject picked in it this session
+        self._last_subject: dict[int, int] = self._saved_subjects()  # class id -> subject picked in it last
         self.resize(1100, 700)
 
         # --- pages ---
@@ -360,10 +360,23 @@ class MainWindow(QMainWindow):
         except (TypeError, ValueError):
             return None
 
+    def _saved_subjects(self) -> dict[int, int]:
+        """The subject last picked in each class, saved as e.g. "3:7 4:9" (class id:subject id)."""
+        saved = str(self.settings.value("session/class_subjects", "")) if self.settings is not None else ""
+        classes = {c.id for c in self.roster.list_classes()}  # forget the classes deleted since
+        picked = {}
+        for pair in saved.split():
+            class_id, _, subject_id = pair.partition(":")
+            if class_id.isdigit() and subject_id.isdigit() and int(class_id) in classes:
+                picked[int(class_id)] = int(subject_id)
+        return picked
+
     def _save_selection(self) -> None:
         if self.settings is not None:
             self.settings.setValue("session/class_id", "" if self.class_id is None else self.class_id)
             self.settings.setValue("session/subject_id", "" if self.subject_id is None else self.subject_id)
+            pairs = " ".join(f"{c}:{x}" for c, x in self._last_subject.items())
+            self.settings.setValue("session/class_subjects", pairs)
 
     def closeEvent(self, event) -> None:
         if self.settings is not None:
