@@ -466,3 +466,20 @@ def test_seating_tsv_lays_the_names_out_as_the_room_is_shown():
     plan = SeatingPlan(SeatLayout(1, "Tests", 2, 3, id=1), [ada, bob], {(0, 0): 1, (1, 2): 2})
     assert seating_tsv(plan) == "\t\t'=Bob Smith\nAda Lovelace\t\t\nFront of the room\n"
     assert seating_tsv(plan, students_view=True) == "Front of the room\n\t\tAda Lovelace\n'=Bob Smith\t\t\n"
+
+
+def test_roster_html_numbers_the_students_and_greys_inactive_ones():
+    from datetime import date
+
+    from app.models import Student
+    from app.services.export import roster_html
+
+    ada = Student(1, "Ada", "Lovelace", "S1", notes="Glasses", id=1)
+    bob = Student(1, "Bob", "<Smith>", active=False, id=2)
+    page = roster_html([ada, bob], "Class list · 7B", printed=date(2026, 11, 28))
+    assert "<h2" in page and "Class list · 7B" in page
+    assert "2 students · 1 inactive, in grey · printed 28 November 2026" in page
+    assert "Student #</th>" in page and ">S1<" in page and ">Glasses<" in page and "&lt;Smith&gt;" in page
+    assert page.index(">1<") < page.index("Lovelace") < page.index(">2<") < page.index("Smith")
+    assert page.count('<tr style="color: #777;">') == 1
+    assert "Student #" not in roster_html([bob], "Class list · 7B")  # nobody has a number

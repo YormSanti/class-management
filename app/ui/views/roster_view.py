@@ -30,10 +30,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.models import Student
-from app.services.export import roster_tsv, write_roster_csv, write_roster_xlsx
+from app.services.export import roster_html, roster_tsv, write_roster_csv, write_roster_xlsx
 from app.services.roster import RosterError, RosterService, number_key
 from app.ui.dialogs.paste_students_dialog import PasteStudentsDialog
-from app.ui.files import ask_save_path
+from app.ui.files import ask_save_path, write_pdf
 from app.ui.dialogs.student_dialog import StudentDialog
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -168,6 +168,9 @@ class RosterView(QWidget):
         self.export_button = QPushButton("Export…")
         self.export_button.setToolTip("Save the class list as a CSV file or Excel workbook")
         self.export_button.clicked.connect(self.export_csv)
+        self.pdf_button = QPushButton("Save PDF…")
+        self.pdf_button.setToolTip("Save the class list as a PDF to print, e.g. to tick off names on a trip")
+        self.pdf_button.clicked.connect(self.save_pdf)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.search, stretch=1)
@@ -211,6 +214,7 @@ class RosterView(QWidget):
         footer.addSpacing(12)
         footer.addWidget(self.copy_button)
         footer.addWidget(self.export_button)
+        footer.addWidget(self.pdf_button)
 
         table_page = QWidget()
         table_layout = QVBoxLayout(table_page)
@@ -467,12 +471,16 @@ class RosterView(QWidget):
             lines.append(f"and {len(numbered) - NUMBERED_LISTED} more")
         QMessageBox.information(self, "Number students", "New student numbers:\n\n" + "\n".join(lines))
 
-    def copy_list(self) -> None:
-        """Put the students shown, in the order shown, on the clipboard as a table."""
-        students = [
+    def students_shown(self) -> list[Student]:
+        """The students in the table, in the order shown."""
+        return [
             self.model.student_at(self.proxy.mapToSource(self.proxy.index(row, 0)).row())
             for row in range(self.proxy.rowCount())
         ]
+
+    def copy_list(self) -> None:
+        """Put the students shown, in the order shown, on the clipboard as a table."""
+        students = self.students_shown()
         if not students:
             return
         QApplication.clipboard().setText(roster_tsv(students))
@@ -503,6 +511,17 @@ class RosterView(QWidget):
             QMessageBox.warning(self, "Export students", f"The file could not be saved:\n{exc}")
             return
         QMessageBox.information(self, "Export students", f"Saved {len(students)} students to\n{path}")
+
+    def save_pdf(self) -> None:
+        """Save the students shown, in the order shown, as an A4 PDF to print."""
+        school_class = self.roster.get_class(self.class_id) if self.class_id is not None else None
+        students = self.students_shown()
+        if school_class is None or not students:
+            return
+        path = ask_save_path(self, "Save PDF", f"{school_class.display_name} students", "PDF files", ".pdf")
+        title = f"Class list · {school_class.display_name}"
+        if path is not None and write_pdf(self, path, title, roster_html(students, title), False):
+            QMessageBox.information(self, "Save PDF", f"Saved the list of {len(students)} students to\n{path}")
 
     def _show_menu(self, pos) -> None:
         index = self.table.indexAt(pos)
@@ -610,6 +629,7 @@ class RosterView(QWidget):
         self.add_button.setEnabled(has_class)
         self.paste_button.setEnabled(has_class)
         self.export_button.setEnabled(has_class)
+        self.pdf_button.setEnabled(has_class and self.model.rowCount() > 0)
         self.copy_button.setEnabled(has_class and self.model.rowCount() > 0)
         self.edit_button.setEnabled(student is not None)
         self.history_button.setEnabled(student is not None)

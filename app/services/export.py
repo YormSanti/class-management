@@ -141,6 +141,34 @@ def roster_tsv(students: Sequence[Student]) -> str:
     return "".join("\t".join(str(_safe_cell(v)) for v in row) + "\n" for row in rows)
 
 
+def roster_html(students: Sequence[Student], title: str, printed: date | None = None) -> str:
+    """A class list as a printable page, numbered in the order given, e.g. to tick off
+    on a trip; the Student # column only when someone has a number, inactive students greyed."""
+    printed = printed or date.today()
+    numbered = any(s.student_no for s in students)
+    border = "border: 1px solid #999; padding: 3px 6px;"
+    cell = f'style="{border} text-align: center;"'
+    text = f'style="{border} text-align: left;"'
+    labels = [("", cell)] + ([("Student #", cell)] if numbered else [])
+    labels += [("Last name", text), ("First name", text), ("Notes", text)]
+    lines = ["<tr>" + "".join(f"<th {style}>{label}</th>" for label, style in labels) + "</tr>"]
+    for n, s in enumerate(students, 1):
+        cells = [f"<td {cell}>{n}</td>"] + ([f"<td {cell}>{html.escape(s.student_no or '')}</td>"] if numbered else [])
+        cells += [f"<td {text}>{html.escape(value)}</td>" for value in (s.last_name, s.first_name, s.notes)]
+        lines.append(("<tr>" if s.active else '<tr style="color: #777;">') + "".join(cells) + "</tr>")
+    about = f"{len(students)} student{'' if len(students) == 1 else 's'}"
+    if inactive := sum(not s.active for s in students):
+        about += f" · {inactive} inactive, in grey"
+    about += f" · printed {printed.day} {printed:%B} {printed.year}"
+    return (
+        '<html><body style="font-family: sans-serif; font-size: 10pt;">'
+        f'<h2 style="margin-bottom: 2px;">{html.escape(title)}</h2>'
+        f'<p style="color: #555;">{about}</p>'
+        '<table width="100%" style="border-collapse: collapse;" cellspacing="0">' + "".join(lines) + "</table>"
+        "</body></html>"
+    )
+
+
 WHOLE_CLASS = "Whole class"  # the last name of the totals row in attendance CSVs
 
 

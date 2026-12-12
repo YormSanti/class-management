@@ -291,6 +291,36 @@ def test_roster_export_writes_an_excel_workbook_if_chosen(
     ]
 
 
+def test_class_list_save_pdf_saves_the_students_shown(
+    window: MainWindow, roster: RosterService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from app.ui.views import roster_view
+
+    class_id = roster.save_class(SchoolClass(name="7B", term="2026")).id
+    view = window.classes_view.roster_view
+    window.select_class(class_id)
+    assert not view.pdf_button.isEnabled()  # nobody to list
+    for first, last in (("Grace", "Hopper"), ("Ada", "Lovelace")):
+        roster.save_student(Student(class_id=class_id, first_name=first, last_name=last))
+    view.refresh()
+    assert view.pdf_button.isEnabled()
+    target = tmp_path / "list.pdf"
+    asked, infos, pages = [], [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    real_html = roster_view.roster_html
+    monkeypatch.setattr(roster_view, "roster_html", lambda *a: pages.append(a) or real_html(*a))
+    view.pdf_button.click()
+    assert Path(asked[0]).name == "7B (2026) students.pdf"
+    assert target.read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the list of 2 students to")
+    students, title = pages[0]
+    assert [s.last_name for s in students] == ["Hopper", "Lovelace"]  # by last name, as shown
+    assert title == "Class list · 7B (2026)"
+
+
 def test_roster_export_follows_the_table_order(
     window: MainWindow, roster: RosterService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
