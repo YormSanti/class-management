@@ -742,7 +742,7 @@ def test_keyboard_shortcuts_list_the_gradebook_keys():
     from app.ui.dialogs.shortcuts_dialog import SHORTCUTS
 
     gradebook = {keys for where, keys, _what in SHORTCUTS if where == "Gradebook"}
-    assert {"Enter", "Delete", "Ctrl+Z", "Ctrl+N", "Ctrl+F"} <= gradebook
+    assert {"Enter", "Delete", "Ctrl+Z", "Ctrl+N", "Ctrl+F", "Ctrl+Page Down  Ctrl+Page Up"} <= gradebook
 
 
 def test_gradebook_names_its_keys_under_the_table(window: MainWindow, roster: RosterService):
@@ -809,3 +809,46 @@ def test_summary_says_how_many_students_are_under_the_pass_mark(window: MainWind
     view.pass_mark = 50
     view.refresh()
     assert view.summary.text() == "2 assignments · class average 50%"
+
+
+def test_ctrl_page_down_and_up_go_to_the_next_and_previous_subject(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    science = roster.save_subject(Subject(class_id=window.class_id, name="Science")).id
+    window.select_subject(maths)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    view.table.setCurrentCell(0, 1)
+    view.table.setFocus()
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyClick(view.table, Qt.Key.Key_PageDown, ctrl)
+    assert window.subject_id == science
+    assert view.subtitle.text() == "Science · 7B (2026-2027)"
+    QTest.keyClick(view.table, Qt.Key.Key_PageDown, ctrl)  # round to the first
+    assert window.subject_id == maths
+    QTest.keyClick(view.table, Qt.Key.Key_PageUp, ctrl)
+    assert window.subject_id == science
+
+
+def test_going_to_another_subject_keeps_a_score_being_typed(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QAbstractItemView
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    science = roster.save_subject(Subject(class_id=window.class_id, name="Science")).id
+    window.select_subject(maths)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    view.table.setCurrentCell(0, 1)
+    view.table.editItem(view.table.item(0, 1))
+    from PySide6.QtWidgets import QLineEdit
+
+    editor = next(w for w in view.table.viewport().findChildren(QLineEdit) if w.isVisible())
+    editor.setText("9")
+    assert view.table.state() == QAbstractItemView.State.EditingState
+    view.step_subject(1)
+    assert window.subject_id == science
+    assert view.grades.sheet(maths).score(test, ada) == 9

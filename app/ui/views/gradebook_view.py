@@ -95,6 +95,7 @@ class ScoreTable(QTableWidget):
 
 class GradebookView(QWidget):
     manage_subjects_requested = Signal()  # the class has no subject to grade yet
+    subject_selected = Signal(int)  # Ctrl+Page Down / Up: make this subject the current one
 
     def __init__(self, grades: GradebookService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -221,6 +222,11 @@ class GradebookView(QWidget):
         new = QShortcut(QKeySequence.StandardKey.New, self)
         new.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         new.activated.connect(lambda: self.new_button.isEnabled() and self.new_assignment())
+        # Ctrl+Shift+Page Down / Up go to the next class; without Shift, to the next subject.
+        for keys, step in (("Ctrl+PgDown", 1), ("Ctrl+PgUp", -1)):
+            subject = QShortcut(QKeySequence(keys), self)
+            subject.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            subject.activated.connect(lambda step=step: self.step_subject(step))
         self.refresh()
 
     # --- page protocol ---------------------------------------------------------
@@ -253,6 +259,20 @@ class GradebookView(QWidget):
         self.export_button.setEnabled(self.sheet is not None and bool(self.sheet.assignments))
         self.new_button.setEnabled(self.sheet is not None and bool(self.sheet.categories))
         self._show_state()
+
+    def step_subject(self, step: int) -> None:
+        """Go to the next (1) or previous (-1) subject of the class, round from the last to
+        the first, keeping a score being typed."""
+        subjects = self.roster.list_subjects(self.class_id) if self.class_id is not None else []
+        ids = [x.id for x in subjects]
+        if len(ids) < 2 or self.subject_id not in ids:
+            return
+        if self.table.state() == QAbstractItemView.State.EditingState:
+            for editor in self.table.viewport().findChildren(QLineEdit):
+                if editor.isVisible():
+                    self.table.commitData(editor)
+                    self.table.closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+        self.subject_selected.emit(ids[(ids.index(self.subject_id) + step) % len(ids)])
 
     def export_csv(self) -> None:
         school_class = self.roster.get_class(self.class_id) if self.class_id is not None else None
