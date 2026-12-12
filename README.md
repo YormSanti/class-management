@@ -32,8 +32,8 @@ Problems are logged to `classroom.log` in the settings folder (next to `config.j
 
 ## Keyboard
 
-**Help → Keyboard shortcuts** (F1) lists them all; type in its box to find one, e.g. "undo". The main ones: Ctrl+1 … Ctrl+7 switch
-pages, Ctrl+Shift+Page Down / Page Up go to the next or previous class of the school year
+**Help → Keyboard shortcuts** (F1) lists them all; type in its box to find one, e.g.
+"undo". The main ones: Ctrl+1 … Ctrl+7 switch pages, Ctrl+Shift+Page Down / Page Up go to the next or previous class of the school year
 (**View → Next class**), Ctrl+G goes to any class (**View → Go to class…**), F5 reloads
 the page, Ctrl+Shift+B backs up.
 
@@ -123,11 +123,12 @@ out of another total (`17/20`, for a paper marked out of 20) or `ex` for an exem
 possible, counted by its weight; categories with nothing scored yet, exempt students and
 empty cells are left out, while a 0 counts. Points above the maximum are bonus points.
 Averages under the pass mark (60% unless changed under **Settings → Grades**) are shown
-in red, here and on the dashboard, and the gradebook says how many students are under it. Clicking **Average** lists the best average first, and
-**Export…** saves the scores, category percents, averages and letter grades as CSV or,
-choosing Excel workbooks as the file type, as an `.xlsx` file with the names kept in view. **Save PDF…**
-saves the scores and averages to print, students in the order shown, with each assignment's
-class average on the last row.
+in red, here and on the dashboard, and the gradebook says how many students are under it.
+Clicking **Average** lists the best average first, and **Export…** saves the scores,
+category percents, averages and letter grades as CSV or, choosing Excel workbooks as the
+file type, as an `.xlsx` file with the names kept in view. **Save PDF…** saves the scores
+and averages to print, students in the order shown, with each assignment's class average
+on the last row.
 An empty cell of a dated assignment counts as missing work once the date has passed: it is
 shaded in the gradebook and counted on the dashboard. An exempt one isn't missing.
 Pointing at a student's name shows their number and notes, e.g. "Extra time in tests".
@@ -139,7 +140,8 @@ New school year, **Copy…** and Copy subjects bring each subject's categories a
 The Rankings page lists the students of the current class best average first, in one
 subject or, under **Rank by**, in all subjects: then each student's average is the mean
 of their subject averages, leaving out subjects they have nothing scored in yet, as on
-the dashboard; pointing at it lists those subject averages. Pointing at a student's name shows their number and notes. Students with nothing scored are listed last, without a place.
+the dashboard; pointing at it lists those subject averages. Pointing at a student's name
+shows their number and notes. Students with nothing scored are listed last, without a place.
 
 Averages are shown to one decimal, and students whose averages look the same share a
 place, marked `2=`. Whether the next place is then 4th or 3rd is set under
