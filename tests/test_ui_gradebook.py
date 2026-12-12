@@ -852,3 +852,22 @@ def test_going_to_another_subject_keeps_a_score_being_typed(window: MainWindow, 
     view.step_subject(1)
     assert window.subject_id == science
     assert view.grades.sheet(maths).score(test, ada) == 9
+
+
+def test_save_pdf_saves_the_gradebook_to_print(window: MainWindow, roster: RosterService, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    view = window.gradebook_view
+    class_id = roster.save_class(SchoolClass(name="7A", term="2026-2027")).id
+    window.select_class(class_id)
+    assert not view.pdf_button.isEnabled()  # no subject yet
+    maths, ada, test, homework = _graded_class(window, roster)
+    assert view.pdf_button.isEnabled()
+    target = tmp_path / "grades.pdf"
+    asked, infos = [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    view.pdf_button.click()
+    assert asked[0].endswith("7B (2026-2027) Maths grades.pdf")
+    assert target.read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the gradebook to")

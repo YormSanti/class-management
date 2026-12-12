@@ -35,12 +35,12 @@ from app.services.gradebook import (
     next_title,
 )
 from app.services.dashboard import letter_grade
-from app.services.export import write_gradebook_csv, write_gradebook_xlsx
+from app.services.export import gradebook_html, write_gradebook_csv, write_gradebook_xlsx
 from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
 from app.ui.dialogs.assignment_dialog import AssignmentDialog
 from app.ui.dialogs.categories_dialog import CategoriesDialog
-from app.ui.files import ask_save_path
+from app.ui.files import ask_save_path, write_pdf
 
 
 ASSIGNMENT_ID = Qt.ItemDataRole.UserRole  # on header items
@@ -125,6 +125,10 @@ class GradebookView(QWidget):
         self.export_button.setToolTip("Save the scores, category percents and averages as a CSV file or Excel workbook")
         self.export_button.clicked.connect(self.export_csv)
         header.addWidget(self.export_button, alignment=Qt.AlignmentFlag.AlignBottom)
+        self.pdf_button = QPushButton("Save PD&F…")
+        self.pdf_button.setToolTip("Save the scores and averages as a PDF to print, e.g. for a meeting")
+        self.pdf_button.clicked.connect(self.save_pdf)
+        header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
         header.addWidget(self.categories_button, alignment=Qt.AlignmentFlag.AlignBottom)
         self.new_button = QPushButton("&New assignment")
         self.new_button.setObjectName("Primary")
@@ -257,6 +261,7 @@ class GradebookView(QWidget):
             self.subtitle.setText(school_class.display_name if school_class else "")
         self.categories_button.setEnabled(self.sheet is not None)
         self.export_button.setEnabled(self.sheet is not None and bool(self.sheet.assignments))
+        self.pdf_button.setEnabled(self.export_button.isEnabled())
         self.new_button.setEnabled(self.sheet is not None and bool(self.sheet.categories))
         self._show_state()
 
@@ -292,6 +297,20 @@ class GradebookView(QWidget):
             return
         n = len(self.sheet.students)
         QMessageBox.information(self, "Export grades", f"Saved the grades of {n} student{'' if n == 1 else 's'} to\n{path}")
+
+    def save_pdf(self) -> None:
+        """Save the gradebook as an A4 landscape PDF, students in the order shown."""
+        school_class = self.roster.get_class(self.class_id) if self.class_id is not None else None
+        if self.sheet is None or school_class is None or not self.sheet.assignments:
+            return
+        title = f"{self.sheet.subject.name} · {school_class.display_name}"
+        name = f"{school_class.display_name} {self.sheet.subject.name} grades"
+        path = ask_save_path(self, "Save PDF", name, "PDF files", ".pdf")
+        if path is None:
+            return
+        page = gradebook_html(self.sheet, title, self.pass_mark, self.students_shown())
+        if write_pdf(self, path, title, page, True):
+            QMessageBox.information(self, "Save PDF", f"Saved the gradebook to\n{path}")
 
     def edit_categories(self) -> None:
         if self.subject_id is None:
