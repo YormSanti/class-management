@@ -94,6 +94,7 @@ class MainWindow(QMainWindow):
         self.attendance_view.class_selected.connect(self.select_class)
         self.attendance_view.navigate_requested.connect(self.show_page)
         self.attendance_view.scores_requested.connect(self.show_student_scores)
+        self.attendance_view.edit_student_requested.connect(self.edit_student)
         self.gradebook_view = GradebookView(grades, roster)
         self.gradebook_view.pass_mark = config.pass_mark
         dashboard.pass_mark = config.pass_mark

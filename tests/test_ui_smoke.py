@@ -2847,13 +2847,37 @@ def test_attendance_row_menu_shows_the_scores_in_the_gradebook_of_the_registers_
     assert gradebook.table.item(gradebook.table.currentRow(), 0).text() == view.register.rows[1].student.full_name
 
 
+def test_attendance_menus_edit_the_student_eg_their_notes(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from app.ui import main_window
+
+    class FakeDialog:
+        def __init__(self, save, _class_id, student, **_kwargs):
+            self.save, self.student = save, student
+
+        def exec(self):
+            self.student.notes = "Hearing aid: call their name"
+            self.save(self.student)
+            return 1
+
+    monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
+    view = _attendance_page(window, roster)
+    {a.text(): a for a in view.row_menu(0).actions()}["Edit student…"].trigger()
+    assert view.table.item(0, 1).toolTip().startswith("Grace Hopper\nHearing aid: call their name")
+    assert window.stack.currentWidget() is view
+    names = {a.text(): a for a in view.month_view.cell_menu(1, 0).actions()}
+    names["Edit student…"].trigger()  # Ada, on the Month tab
+    assert view.month_view.table.item(1, 0).toolTip() == "Ada Lovelace\nHearing aid: call their name"
+
+
 def test_attendance_row_menu(window: MainWindow, roster: RosterService):
     view = _attendance_page(window, roster)
     menu = view.row_menu(0)
     actions = {a.text().split("\t")[0]: a for a in menu.actions() if a.text()}
     assert list(actions) == [
         "Present", "Late", "Absent", "Excused", "Clear the mark", "Write a note", "Mark several days…", "Show history…",
-        "Scores in the gradebook",
+        "Scores in the gradebook", "Edit student…",
     ]  # fmt: skip
     assert not actions["Clear the mark"].isEnabled() and not actions["Write a note"].isEnabled()
     actions["Absent"].trigger()
@@ -3079,7 +3103,7 @@ def test_attendance_month_cell_menu_marks_opens_the_day_or_the_history(
 
     monkeypatch.setattr(attendance_view, "AttendanceHistoryDialog", FakeDialog)
     names = {a.text().split("\t")[0]: a for a in month.cell_menu(1, 0).actions() if a.text()}
-    assert list(names) == ["Show history…", "Copy the month"]
+    assert list(names) == ["Show history…", "Edit student…", "Copy the month"]
     names["Show history…"].trigger()
     assert histories == [month.register.rows[1].student.full_name]
     assert month.cell_menu(1, len(month.register.days) + 1) is None  # a total

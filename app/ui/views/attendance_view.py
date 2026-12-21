@@ -123,6 +123,7 @@ class MonthView(QWidget):
     day_requested = Signal(object)  # a date to open on the Day tab
     mark_requested = Signal(int, object, object)  # student id, date, AttendanceStatus or None to clear
     history_requested = Signal(int)  # a student whose history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, attendance: AttendanceService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -437,6 +438,8 @@ class MonthView(QWidget):
         elif col != 0:
             return None  # the totals
         menu.addAction("Show history…\tH", lambda: self.history_requested.emit(student_id))
+        if col == 0:
+            menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(student_id))
         menu.addSeparator()
         menu.addAction("Copy the month\tCtrl+C", self.copy_table)
         return menu
@@ -595,6 +598,7 @@ class AttendanceView(QWidget):
     class_selected = Signal(int)
     navigate_requested = Signal(str)  # a page name, e.g. "Manage classes"
     scores_requested = Signal(int, object)  # a student, and the subject of the register shown or None
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, attendance: AttendanceService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -812,6 +816,7 @@ class AttendanceView(QWidget):
         self.month_view.day_requested.connect(self.open_day)
         self.month_view.mark_requested.connect(self.mark_in_month)
         self.month_view.history_requested.connect(self.show_student_history)
+        self.month_view.edit_student_requested.connect(self.edit_student_requested)
         self.tabs.addTab(self.month_view, "&Month")
 
         content = QWidget()
@@ -1343,6 +1348,7 @@ class AttendanceView(QWidget):
             "Scores in the gradebook", lambda: self.scores_requested.emit(row.student.id, self.subject_id)
         )
         scores.setEnabled(bool(self.roster.list_subjects(row.student.class_id)))  # a gradebook is a subject's
+        menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(row.student.id))
         return menu
 
     def _edit_note(self, i: int) -> None:
