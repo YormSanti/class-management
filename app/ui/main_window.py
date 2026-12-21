@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         self.dashboard_view.manage_subjects_requested.connect(self.show_subjects)
         self.dashboard_view.day_requested.connect(self.show_attendance_day)
         self.dashboard_view.history_requested.connect(self.show_attendance_history)
+        self.dashboard_view.scores_requested.connect(lambda sid, sub: self.show_student_scores(sid, sub or None))
         self.dashboard_view.gradebook_requested.connect(self.show_gradebook)
         self.attendance_view = AttendanceView(attendance, roster)
         self.attendance_view.class_selected.connect(self.select_class)

@@ -105,6 +105,8 @@ attendance, the students who need attention, each subject's average, the grade d
 and the latest assignments. Clicking a key number opens its page, e.g. **Missing work** the
 gradebook; clicking a day opens its register and clicking an assignment its gradebook column.
 Pointing at an assignment's **Submitted** names the students with nothing entered yet.
+Clicking a student who needs attention shows their attendance history or, for low grades and
+missing work, their scores in the gradebook of the subject they're lowest in.
 
 ## Classes and students
 

@@ -2192,6 +2192,36 @@ def test_clicking_a_student_who_needs_attention_shows_their_history(
     assert shown and shown[0].windowTitle() == "Attendance · Ada Lovelace"
 
 
+def test_clicking_a_student_with_low_grades_shows_their_scores_in_that_subject(
+    window: MainWindow, roster: RosterService
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from app.models import Assignment
+    from app.ui.views.dashboard_view import ClickableRow
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    bob = roster.save_student(Student(class_id=class_id, first_name="Bob", last_name="Smith")).id
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    grades = window.gradebook_view.grades
+    for subject in (maths, english):
+        [tests] = grades.add_categories(subject, [("Tests", 100)])
+        test = grades.save_assignment(Assignment(subject, tests.id, "Test 1", 10)).id
+        grades.enter_score(test, bob, "3" if subject == english else "9")
+    window.select_class(class_id)
+    window.select_subject(maths)
+    window.show_page("Dashboard")
+    (row,) = [x for x in window.dashboard_view.findChildren(ClickableRow) if x.objectName() == "AttentionRow"]
+    assert row.toolTip() == "Click to see Bob's scores in the gradebook"
+    QTest.mouseClick(row, Qt.MouseButton.LeftButton)
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook and gradebook.subject_id == english
+    assert gradebook.student_at(gradebook.table.currentRow()) == bob
+
+
 def test_dashboard_numbers_explain_themselves(window: MainWindow):
     from app.ui.views.dashboard_view import KPI_HELP
 

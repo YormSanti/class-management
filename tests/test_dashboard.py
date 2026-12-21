@@ -175,6 +175,17 @@ def test_needs_attention_uses_most_serious_reason(service, roster, conn, class_i
     assert items[0].reason == "3 absences in 30 days, the last 3 in a row"
 
 
+def test_needs_attention_names_the_lowest_subject_of_low_grades(service, roster, conn, class_id, maths):
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    maya = _student(roster, class_id, "Maya", "Okafor")
+    for subject, score in ((maths, 50), (english, 30)):
+        cat = _category(conn, subject, "Tests", 1)
+        _score(conn, _assignment(conn, subject, cat, "Test", 100, TODAY), maya, score)
+
+    [item] = service.summary(class_id, TODAY).attention
+    assert (item.kind, item.reason, item.subject_id) == ("grades", "Below 60% in 2 subjects", english)
+
+
 def test_needs_attention_points_out_a_run_of_absences(service, roster, conn, class_id):
     kim = _student(roster, class_id, "Kim", "Lee")
     other = _student(roster, class_id, "Other", "Student")

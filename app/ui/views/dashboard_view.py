@@ -250,6 +250,7 @@ class DashboardView(QWidget):
     navigate_requested = Signal(str)  # page name, e.g. "Attendance"
     day_requested = Signal(object)  # a date whose register to open on the Attendance page
     history_requested = Signal(int)  # a student whose attendance history to show
+    scores_requested = Signal(int, int)  # a student whose scores to show, and in which subject (0: the current)
     gradebook_requested = Signal(int, int)  # a subject whose gradebook to open, and an assignment in it (0: none)
     create_class_requested = Signal()
     manage_subjects_requested = Signal()
@@ -544,6 +545,12 @@ class DashboardView(QWidget):
                 row.setCursor(Qt.CursorShape.PointingHandCursor)
                 row.setToolTip(f"Click to see {item.student.first_name}'s attendance history")
                 row.clicked.connect(lambda sid=item.student.id: self.history_requested.emit(sid))
+            else:  # grades or missing work
+                row.setCursor(Qt.CursorShape.PointingHandCursor)
+                row.setToolTip(f"Click to see {item.student.first_name}'s scores in the gradebook")
+                row.clicked.connect(
+                    lambda sid=item.student.id, sub=item.subject_id or 0: self.scores_requested.emit(sid, sub)
+                )
             if i:
                 row.setStyleSheet(f"#AttentionRow {{ border-top: 1px solid {self._border.name()}; }}")
             row_layout = QHBoxLayout(row)
