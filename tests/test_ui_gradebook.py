@@ -265,6 +265,31 @@ def test_double_clicking_a_header_edits_its_assignment(window: MainWindow, roste
     view.table.horizontalHeader().sectionDoubleClicked.emit(0)  # the names: nothing to edit
 
 
+def test_ctrl_e_edits_the_assignment_of_the_selected_column(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtGui import QShortcut
+
+    from app.ui.views import gradebook_view
+
+    _maths, _ada, test, _homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    edited = []
+
+    class FakeDialog:
+        def __init__(self, save, subject_id, categories, assignment, parent=None):
+            edited.append(assignment.title)
+
+        def exec(self):
+            return False
+
+    monkeypatch.setattr(gradebook_view, "AssignmentDialog", FakeDialog)
+    [ctrl_e] = [x for x in view.table.findChildren(QShortcut) if x.key().toString() == "Ctrl+E"]
+    view.table.setCurrentCell(1, next(c for c in range(1, 3) if view.assignment_at(c) == test))
+    ctrl_e.activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(1, 0)  # a name: nothing to edit
+    ctrl_e.activated.emit()
+    assert edited == ["Test 1"]
+
+
 def test_header_menu_deletes_an_assignment_after_asking(window: MainWindow, roster: RosterService, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
 
@@ -273,7 +298,7 @@ def test_header_menu_deletes_an_assignment_after_asking(window: MainWindow, rost
     view.table.item(0, 1).setText("9")
     assert view.header_menu(0) is None and view.header_menu(3) is None
     menu = view.header_menu(1)
-    assert [a.text() for a in menu.actions()] == ["&Edit…", "&Fill empty cells…", "&Delete…"]
+    assert [a.text() for a in menu.actions()] == ["&Edit…\tCtrl+E", "&Fill empty cells…", "&Delete…"]
 
     questions = []
     answer = QMessageBox.StandardButton.No

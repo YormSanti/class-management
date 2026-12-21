@@ -238,6 +238,9 @@ class GradebookView(QWidget):
         new = QShortcut(QKeySequence.StandardKey.New, self)
         new.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         new.activated.connect(lambda: self.new_button.isEnabled() and self.new_assignment())
+        edit = QShortcut(QKeySequence("Ctrl+E"), self.table)
+        edit.setContext(Qt.ShortcutContext.WidgetShortcut)  # not while a score is being typed
+        edit.activated.connect(self.edit_current_assignment)
         # Ctrl+Shift+Page Down / Up go to the next class; without Shift, to the next subject.
         for keys, step in (("Ctrl+PgDown", 1), ("Ctrl+PgUp", -1)):
             subject = QShortcut(QKeySequence(keys), self)
@@ -353,6 +356,11 @@ class GradebookView(QWidget):
             self.refresh()
             self.go_to_assignment(dialog.saved.id)
 
+    def edit_current_assignment(self) -> None:
+        """Edit the assignment of the selected column, as a double-click on its header does."""
+        if (assignment_id := self.assignment_at(self.table.currentColumn())) is not None:
+            self.edit_assignment(assignment_id)
+
     def edit_assignment(self, assignment_id: int) -> None:
         assignment = self.grades.get_assignment(assignment_id)
         if assignment is None or self.sheet is None:
@@ -421,7 +429,7 @@ class GradebookView(QWidget):
         if assignment_id is None:
             return None
         menu = QMenu(self)
-        menu.addAction("&Edit…", lambda: self.edit_assignment(assignment_id))
+        menu.addAction("&Edit…\tCtrl+E", lambda: self.edit_assignment(assignment_id))
         fill = menu.addAction("&Fill empty cells…", lambda: self.ask_fill_empty(assignment_id))
         fill.setEnabled(self.sheet.entered(assignment_id) < len(self.sheet.students))
         menu.addAction("&Delete…", lambda: self.delete_assignment(assignment_id))
