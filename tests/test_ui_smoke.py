@@ -1667,6 +1667,28 @@ def test_right_click_menu_of_a_subject(window: MainWindow, roster: RosterService
     assert actions["Edit…"].isEnabled() and actions["Delete…"].isEnabled()
 
 
+def test_shift_f10_lists_what_can_be_done_with_the_selected_class_or_subject(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_class(SchoolClass(name="8A"))
+    window.select_class(class_id)
+    view = window.classes_view
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "class_menu", lambda: shown.append(view.class_table.currentRow()))  # no menu
+    monkeypatch.setattr(view, "subject_menu", lambda: shown.append("subjects"))
+    class_keys = {x.key().toString(): x for x in view.class_table.findChildren(QShortcut)}
+    subject_keys = {x.key().toString(): x for x in view.subject_table.findChildren(QShortcut)}
+    view.class_table.setCurrentCell(1, 0)
+    class_keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    subject_keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()  # no subject yet: Add subject…
+    assert shown == [1, "subjects"]
+
+
 def test_class_table_names_inactive_students_in_a_tooltip(window: MainWindow, roster: RosterService):
     class_id = roster.save_class(SchoolClass(name="7B")).id
     roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))

@@ -86,7 +86,8 @@ On the Manage classes page:
   and starts on the next student.
 - F2 edits the selected class or subject and Delete deletes it, while nothing is recorded
   in it. Right-clicking a student, class or subject lists what can be done, e.g. a student's
-  scores in the gradebook of the current subject.
+  scores in the gradebook of the current subject; Shift+F10 (or the menu key) does the same
+  for the selected one.
 
 ## Dashboard
 
