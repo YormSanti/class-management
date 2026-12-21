@@ -42,7 +42,8 @@ On the Attendance page's Day tab:
 - P, L, A and E (or 1 to 4; Space for present) mark the selected student and move to the next.
 - Delete clears a mark, N writes a note (↑ ↓ go to the next note), U goes to the next student not marked yet.
 - D marks the student for several days at once, e.g. a sick note; H shows their history,
-  which **Save PDF…** saves to print, e.g. for a meeting with parents.
+  which **Save PDF…** saves to print, e.g. for a meeting with parents, and Ctrl+C copies
+  for a message to them.
 - Ctrl+Enter marks the rest present, Ctrl+Shift+C copies the day's absences for the school office.
 - Ctrl+F finds a student, Alt+← / Alt+→ change the day, Alt+Home goes to today.
 - Ctrl+Z undoes and Ctrl+Y redoes.

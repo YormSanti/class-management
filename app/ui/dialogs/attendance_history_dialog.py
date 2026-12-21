@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import date
 
 from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -103,9 +104,11 @@ class AttendanceHistoryDialog(QDialog):
         self.export_button.setAutoDefault(False)
         self.export_button.clicked.connect(self.export_csv)
         self.copy_button = buttons.addButton("Copy", QDialogButtonBox.ButtonRole.ActionRole)
-        self.copy_button.setToolTip("Copy the totals and the days not present, e.g. for a message to parents")
+        self.copy_button.setToolTip("Copy the totals and the days not present, e.g. for a message to parents (Ctrl+C)")
         self.copy_button.setAutoDefault(False)
         self.copy_button.clicked.connect(self.copy_text)
+        copy = QShortcut(QKeySequence.StandardKey.Copy, self)
+        copy.activated.connect(lambda: self.copy_button.isEnabled() and self.copy_text())
         self.pdf_button = buttons.addButton("Save PDF…", QDialogButtonBox.ButtonRole.ActionRole)
         self.pdf_button.setToolTip("Save the totals, each month and the days not present as a PDF to print")
         self.pdf_button.setAutoDefault(False)

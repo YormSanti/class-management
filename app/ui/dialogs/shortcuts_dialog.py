@@ -43,6 +43,8 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Attendance, Month tab", "Alt+Home", "This month"),
     ("Attendance, Month tab", "Ctrl+C", "Copy the month as a table, to paste into a spreadsheet"),
     ("Attendance, Month tab", "Ctrl+F", "Find a student's row by name or number; Enter goes back to the table"),
+    ("Attendance history", "Ctrl+C", "Copy the totals and the days not present, e.g. for a message to parents"),
+    ("Attendance history", "Enter", "Open the selected day or month"),
     ("Gradebook", "0-9, ex", "Type a score in the selected cell: points, a percentage (85%), points out of a total (17/20) or ex for exempt"),
     ("Gradebook", "Enter", "Save the score and go to the next student"),
     ("Gradebook", "Shift+Enter", "Save the score and go back to the student before"),

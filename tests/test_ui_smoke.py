@@ -3183,6 +3183,24 @@ def test_attendance_history_dialog_by_month(qapp: QApplication):
     assert not empty.tabs.isTabEnabled(1)
 
 
+def test_attendance_history_dialog_ctrl_c_copies_it(qapp: QApplication):
+    from datetime import date
+
+    from PySide6.QtGui import QShortcut
+
+    from app.models import AttendanceRecord, AttendanceStatus
+    from app.services.attendance import StudentHistory
+    from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
+
+    student = Student(class_id=1, first_name="Ada", last_name="Lovelace", id=1)
+    records = [AttendanceRecord(1, date(2026, 11, 3), AttendanceStatus.ABSENT)]
+    dialog = AttendanceHistoryDialog(StudentHistory(student, records), "Daily (homeroom)")
+    qapp.clipboard().setText("")
+    [copy] = [x for x in dialog.findChildren(QShortcut) if x.parent() is dialog]
+    copy.activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert "Ada Lovelace" in qapp.clipboard().text() and "3 Nov" in qapp.clipboard().text()
+
+
 def test_attendance_history_dialog_enter_opens_the_day(qapp: QApplication):
     from datetime import date
 
