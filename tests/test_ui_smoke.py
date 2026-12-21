@@ -2755,6 +2755,26 @@ def test_attendance_u_goes_to_the_next_student_not_marked(window: MainWindow, ro
     assert view.table.currentRow() == 0  # round to the top: Hopper
 
 
+def test_attendance_shift_f10_lists_what_can_be_done_for_the_selected_student(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    view = _attendance_page(window, roster, ("Ada Lovelace", "Grace Hopper", "Alan Turing"))
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "row_menu", lambda i: shown.append(i))  # no menu to open
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    view.table.setCurrentCell(1, 0)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(2, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    view.table.setRowHidden(2, True)  # as when the find box doesn't match them
+    keys["Shift+F10"].activated.emit()
+    assert shown == [1, 2]
+
+
 def test_attendance_row_menu(window: MainWindow, roster: RosterService):
     view = _attendance_page(window, roster)
     menu = view.row_menu(0)

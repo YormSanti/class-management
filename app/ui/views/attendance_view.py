@@ -724,6 +724,10 @@ class AttendanceView(QWidget):
         head.setSortIndicator(COL_NAME, Qt.SortOrder.AscendingOrder)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._show_row_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_row_menu)
 
         keys_hint = style.label(
             "Keys: ↑ ↓ move · P L A E (or 1 2 3 4, Space for present) mark and go to the next student · "
@@ -1248,12 +1252,20 @@ class AttendanceView(QWidget):
         style.set_color(self.status_label, _fill(self, "accent"))
 
     def _show_row_menu(self, pos) -> None:
-        i = self.table.rowAt(pos.y())
+        self._open_row_menu(self.table.rowAt(pos.y()), pos)
+
+    def _show_current_row_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        i = self.table.currentRow()
+        if i >= 0 and not self.table.isRowHidden(i):  # not one the find box hides
+            self._open_row_menu(i, self.table.visualRect(self.table.currentIndex()).center())
+
+    def _open_row_menu(self, i: int, pos) -> None:
         if self.register is not None and 0 <= i < len(self.register.rows):
             self.table.setCurrentCell(i, COL_NAME)
-            menu = self.row_menu(i)
-            menu.exec(self.table.viewport().mapToGlobal(pos))
-            menu.deleteLater()  # a new one is made for each right-click
+            if menu := self.row_menu(i):
+                menu.exec(self.table.viewport().mapToGlobal(pos))
+                menu.deleteLater()  # a new one is made for each right-click
 
     def row_menu(self, i: int) -> QMenu:
         """What can be done for student `i`, for a right-click on their row."""
