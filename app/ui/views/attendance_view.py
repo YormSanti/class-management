@@ -54,7 +54,7 @@ from app.services.export import (
     write_attendance_summary_xlsx,
     write_attendance_xlsx,
 )
-from app.services.roster import RosterService, matches, number_key
+from app.services.roster import RosterService, matches, number_key, student_tip
 from app.ui import style
 from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
 from app.ui.dialogs.mark_days_dialog import MarkDaysDialog
@@ -315,6 +315,7 @@ class MonthView(QWidget):
         on_color = QColor(style.on_color(self))
         for r, row in enumerate(register.rows):
             name = QTableWidgetItem(row.student.full_name)
+            name.setToolTip(student_tip(row.student))
             self.table.setItem(r, 0, name)
             for col, day in enumerate(days, start=1):
                 status = row.statuses.get(day)
@@ -1077,7 +1078,9 @@ class AttendanceView(QWidget):
         name = self.table.item(i, COL_NAME)
         name.setText(student.full_name)
         name.setData(Qt.ItemDataRole.UserRole, student.id)
-        tip = ["Not marked yet"] if unmarked else []
+        tip = [student_tip(student)]  # with their notes, e.g. "Hearing aid: call their name"
+        if unmarked:
+            tip.append("Not marked yet")
         if row.previous:
             day, status = row.previous
             tip.append(f"Last marked {status.value} on {day:%a} {day.day} {day:%b}")

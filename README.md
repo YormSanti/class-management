@@ -46,7 +46,8 @@ On the Attendance page's Day tab:
   which **Save PDF…** saves to print, e.g. for a meeting with parents, and Ctrl+C copies
   for a message to them.
 - Ctrl+Enter marks the rest present, Ctrl+Shift+C copies the day's absences for the school office.
-- Ctrl+F finds a student, Alt+← / Alt+→ change the day, Alt+Home goes to today.
+- Ctrl+F finds a student, Alt+← / Alt+→ change the day, Alt+Home goes to today. Pointing at
+  a name shows the student's number and notes, here and on the Month tab.
 - Ctrl+Z undoes and Ctrl+Y redoes.
 
 On the Month tab the same letters mark the selected cell (or right-click it, or press

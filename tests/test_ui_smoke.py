@@ -2895,8 +2895,19 @@ def test_attendance_name_tooltip_shows_the_last_mark(window: MainWindow, roster:
     view.attendance.mark(ada, date(2026, 11, 5), AttendanceStatus.LATE)
     view.attendance.mark(ada, date(2026, 11, 9), AttendanceStatus.ABSENT)  # after the day shown
     view.refresh()
-    assert view.table.item(1, 1).toolTip() == "Not marked yet\nLast marked late on Thu 5 Nov"
-    assert view.table.item(0, 1).toolTip() == "Not marked yet"
+    assert view.table.item(1, 1).toolTip() == "Ada Lovelace\nNot marked yet\nLast marked late on Thu 5 Nov"
+    assert view.table.item(0, 1).toolTip() == "Grace Hopper\nNot marked yet"
+
+
+def test_attendance_names_show_the_students_number_and_notes(window: MainWindow, roster: RosterService):
+    from dataclasses import replace
+
+    view = _attendance_page(window, roster)
+    grace = view.register.rows[0].student
+    roster.save_student(replace(grace, student_no="7", notes="Hearing aid: call their name"))
+    view.refresh()
+    assert view.table.item(0, 1).toolTip() == "Grace Hopper · No. 7\nHearing aid: call their name\nNot marked yet"
+    assert view.month_view.table.item(0, 0).toolTip() == "Grace Hopper · No. 7\nHearing aid: call their name"
 
 
 def test_attendance_number_keys_and_space_mark(window: MainWindow, roster: RosterService, qapp):
