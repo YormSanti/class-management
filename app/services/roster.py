@@ -54,6 +54,14 @@ def matches(student: Student, search: str) -> bool:
     return any(wanted in fold(field) for field in fields)
 
 
+def student_tip(student: Student) -> str:
+    """The student's full name and number, and their notes, for pointing at their name,
+    e.g. "Glasses: sits at the front" on the seating plan."""
+    first = student.full_name + (f" · No. {student.student_no}" if student.student_no else "")
+    notes = student.notes.strip()
+    return f"{first}\n{notes}" if notes else first
+
+
 def natural_key(text: str) -> tuple:
     """Sorts text as people read it, numbers by value: "7B" before "10A", "S2" before "S10"."""
     parts = re.split(r"(\d+)", text.casefold())

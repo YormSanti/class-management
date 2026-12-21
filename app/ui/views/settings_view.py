@@ -1,6 +1,7 @@
 import sqlite3
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QUrl, Signal
@@ -54,6 +55,14 @@ def format_size(size: int) -> str:
     return f"{size / (1024 * 1024):,.1f} MB"
 
 
+def last_backup_text(last: tuple[datetime, str] | None) -> str:
+    """When Back up now last saved a copy, and where, e.g. on a USB stick."""
+    if last is None:
+        return "No copy saved elsewhere yet: Back up now saves one, e.g. on a USB stick."
+    when, folder = last
+    return f"Last copy saved elsewhere: {when:%A} {when.day} {when:%B %Y}, {when:%H:%M}, in {folder}"
+
+
 def _file_size(path: Path) -> int | None:
     try:
         return path.stat().st_size
@@ -92,10 +101,12 @@ class SettingsView(QWidget):
         restore: Callable[[Path], Path] | None = None,
         parent: QWidget | None = None,
         describe_data: Callable[[], str] | None = None,
+        last_backup: Callable[[], tuple[datetime, str] | None] | None = None,
     ):
         super().__init__(parent)
         self.config = config
         self.describe_data = describe_data  # e.g. "4 classes · 98 students", shown with the file size
+        self.last_backup = last_backup  # when and to which folder Back up now last saved a copy
         self.save = save
         self.restore = restore
         self._shown_backups: list[Path] = []
@@ -127,6 +138,10 @@ class SettingsView(QWidget):
         data.body.addWidget(style.caption("Data file"))
         data.body.addWidget(self.data_path_label)
         data.body.addWidget(self.data_size_label)
+        self.last_backup_label = style.label("", 0.85, muted=True)
+        self.last_backup_label.setWordWrap(True)
+        self.last_backup_label.setVisible(last_backup is not None)
+        data.body.addWidget(self.last_backup_label)
         data.body.addLayout(data_buttons)
 
         # --- automatic backups ---
@@ -289,6 +304,8 @@ class SettingsView(QWidget):
         if self.describe_data is not None:
             about.append(self.describe_data())
         self.data_size_label.setText(" · ".join(about))
+        if self.last_backup is not None:
+            self.last_backup_label.setText(last_backup_text(self.last_backup()))
         found = list_auto_backups(self.config.backup_dir)
         if found:
             newest = backup_time(found[0])

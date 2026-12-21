@@ -1,6 +1,6 @@
 """The seating chart of the current class: desks in rows, the front of the room at the bottom."""
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -24,13 +24,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.services.roster import RosterService, matches
+from app.services.roster import RosterService, matches, student_tip
 from app.models import SeatLayout
 from app.services.export import seating_plan_html, seating_tsv
 from app.services.seating import SeatingError, SeatingPlan, SeatingService
 from app.ui import style
 from app.ui.dialogs.layout_dialog import LayoutDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 STUDENT_ID = Qt.ItemDataRole.UserRole
 SEAT_WIDTH = 120
@@ -45,15 +45,11 @@ HINT = (
 )
 
 
-def student_tip(student) -> str:
-    """The student's full name and number, and their notes, which often matter for a seat,
-    e.g. "Glasses: sits at the front"."""
-    first = student.full_name + (f" · No. {student.student_no}" if student.student_no else "")
-    notes = student.notes.strip()
-    return f"{first}\n{notes}" if notes else first
-
-
 class SeatingView(QWidget):
+    history_requested = Signal(int)  # a student whose attendance history to show
+    scores_requested = Signal(int)  # a student whose scores to show in the gradebook
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
+
     def __init__(self, seating: SeatingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
         self.seating = seating
@@ -75,7 +71,9 @@ class SeatingView(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.subtitle)
         self.layout_combo = QComboBox()
-        self.layout_combo.setToolTip("The class's seating plans, e.g. one for tests and one for group work")
+        self.layout_combo.setToolTip(
+            "The class's seating plans, e.g. one for tests and one for group work (Ctrl+Page Down / Up)"
+        )
         self.layout_combo.currentIndexChanged.connect(self._layout_picked)
         plan_label = QLabel("&Plan")
         plan_label.setBuddy(self.layout_combo)
@@ -101,6 +99,7 @@ class SeatingView(QWidget):
         self.pdf_button = QPushButton("Save PD&F…")
         self.pdf_button.setToolTip("Save the plan as a PDF to print, e.g. for a substitute teacher")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
         header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
         header.addWidget(self.new_button, alignment=Qt.AlignmentFlag.AlignBottom)
 
@@ -162,6 +161,12 @@ class SeatingView(QWidget):
         plan_layout.addWidget(self.hint)
         self.grid.cellClicked.connect(lambda r, c: self.seat_clicked(*self.seat_at(r, c)))
         self.unseated.itemClicked.connect(lambda item: self.pick(item.data(STUDENT_ID)))
+        self.unseated.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.unseated.customContextMenuRequested.connect(self._show_unseated_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.unseated)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_unseated_menu)
         for widget, act in (
             (self.grid, lambda: self.grid.currentRow() >= 0 and self.seat_clicked(
                 *self.seat_at(self.grid.currentRow(), self.grid.currentColumn()))),
@@ -201,6 +206,11 @@ class SeatingView(QWidget):
             redo = QShortcut(QKeySequence(keys), self)
             redo.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             redo.activated.connect(self.redo)
+        # Ctrl+Shift+Page Down / Up go to the next class; without Shift, to the next plan.
+        for keys, step in (("Ctrl+PgDown", 1), ("Ctrl+PgUp", -1)):
+            plan = QShortcut(QKeySequence(keys), self)
+            plan.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            plan.activated.connect(lambda step=step: self.step_layout(step))
 
         # --- empty states ---
         self.empty_label = QLabel()
@@ -291,6 +301,12 @@ class SeatingView(QWidget):
         if layout_id is not None and layout_id != self.layout_id:
             self.layout_id = layout_id
             self.refresh()
+
+    def step_layout(self, step: int) -> None:
+        """Show the class's next (1) or previous (-1) seating plan, round from the last to the first."""
+        count = self.layout_combo.count()
+        if count > 1:
+            self.layout_combo.setCurrentIndex((self.layout_combo.currentIndex() + step) % count)
 
     def new_layout(self) -> None:
         if self.class_id is None:
@@ -446,11 +462,43 @@ class SeatingView(QWidget):
         if occupant is not None:
             menu.addAction(f"&Move {occupant.full_name}…", lambda: self.pick(occupant.id))
             menu.addAction("&Take out of the seat\tDelete", lambda: self.unseat_at(row, col))
+            menu.addSeparator()
+            self._add_student_actions(menu, occupant)
         elif (row, col) in self.plan.gaps:
             menu.addAction("&Put a desk here", lambda: self.set_desk(row, col, True))
         else:
             menu.addAction("&No desk here, e.g. an aisle", lambda: self.set_desk(row, col, False))
         return menu
+
+    def unseated_menu(self, student_id: int) -> QMenu | None:
+        """What can be done for a student under Not seated, for a right-click on them."""
+        student = next((s for s in self.plan.unseated if s.id == student_id), None) if self.plan else None
+        if student is None:
+            return None
+        menu = QMenu(self)
+        menu.addAction(f"&Seat {student.full_name}…\tEnter", lambda: self.pick(student.id))
+        menu.addSeparator()
+        self._add_student_actions(menu, student)
+        return menu
+
+    def _add_student_actions(self, menu: QMenu, student) -> None:
+        """The student's scores, attendance history and details, seated or not."""
+        scores = menu.addAction("Scores in the &gradebook", lambda: self.scores_requested.emit(student.id))
+        scores.setEnabled(bool(self.roster.list_subjects(student.class_id)))  # a gradebook is a subject's
+        menu.addAction("&Attendance history…", lambda: self.history_requested.emit(student.id))
+        menu.addAction("Edit st&udent…", lambda: self.edit_student_requested.emit(student.id))
+
+    def _show_unseated_menu(self, pos) -> None:
+        item = self.unseated.itemAt(pos)
+        if item is not None and (menu := self.unseated_menu(item.data(STUDENT_ID))):
+            self.unseated.setCurrentItem(item)
+            menu.exec(self.unseated.viewport().mapToGlobal(pos))
+            menu.deleteLater()
+
+    def _show_current_unseated_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        if (item := self.unseated.currentItem()) is not None:
+            self._show_unseated_menu(self.unseated.visualItemRect(item).center())
 
     def set_desk(self, row: int, col: int, desk: bool) -> None:
         self._remember()

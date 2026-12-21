@@ -66,7 +66,7 @@ def test_rankings_list_students_best_first_then_those_unscored(window: MainWindo
     assert view.summary.text().startswith(
         "3 students ranked · 1 under the pass mark of 60% · 1 with nothing scored yet, listed last · "
     )
-    assert view.table.item(3, 1).toolTip() == "Nothing scored yet"
+    assert view.table.item(3, 1).toolTip() == "Dee Ward\nNothing scored yet"
 
 
 def test_rankings_follow_scores_entered_in_the_gradebook(window: MainWindow, roster: RosterService):
@@ -308,3 +308,75 @@ def test_export_saves_the_ranking_as_an_excel_workbook_if_chosen(
     sheet = load_workbook(target).active
     assert sheet.title == "Maths"
     assert list(sheet.values)[1:3] == [(1, None, "Smith", "Bob", 90, "A"), (2, None, "Lovelace", "Ada", 70, "C")]
+
+
+def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, roster: RosterService):
+    class_id, test, ids = _ranked_class(window, roster)
+    roster.save_student(Student(class_id, "Bob", "Smith", "7", notes="Moved up from 6A", id=ids["Bob"]))
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.refresh()
+    assert view.table.item(0, 1).toolTip() == "Bob Smith · No. 7\nMoved up from 6A"
+    assert view.table.item(1, 1).toolTip() == "Ada Lovelace"
+
+
+def test_right_clicking_a_student_offers_their_scores_and_attendance(window: MainWindow, roster: RosterService):
+    _class_id, test, ids = _ranked_class(window, roster)
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    window.show_page("Rankings")
+    assert view.student_menu(99) is None
+    actions = {a.text().split("\t")[0]: a for a in view.student_menu(1).actions() if a.text()}
+    assert list(actions) == [
+        "Scores in the gradebook", "Attendance history…", "Edit student…", "Copy the ranking",
+        "Copy the names under the pass mark",
+    ]  # fmt: skip
+    actions["Scores in the gradebook"].trigger()
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook
+    assert gradebook.student_at(gradebook.table.currentRow()) == ids["Ada"]  # second best
+
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    window.show_page("Rankings")
+    {a.text(): a for a in view.student_menu(3).actions()}["Attendance history…"].trigger()
+    assert shown == [ids["Cy"]]  # after Bob, Ada and Dee Ward, unranked, listed by last name
+    assert window.stack.currentWidget() is window.attendance_view
+
+
+def test_shift_f10_lists_what_can_be_done_for_the_selected_student(
+    window: MainWindow, roster: RosterService, monkeypatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    _class_id, test, ids = _ranked_class(window, roster)
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.resize(900, 600)
+    view.refresh()
+    shown = []
+    monkeypatch.setattr(view, "student_menu", lambda row: shown.append(row))  # no menu to open
+    view.table.setCurrentCell(1, 0)
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(0, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == [1, 0]
+
+
+def test_the_names_under_the_pass_mark_are_copied(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QApplication
+
+    _class_id, test, ids = _ranked_class(window, roster)
+    grades = window.gradebook_view.grades
+    grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.refresh()
+    actions = {a.text(): a for a in view.student_menu(0).actions()}
+    assert not actions["Copy the names under the pass mark"].isEnabled()  # 70% and 90%
+    grades.enter_scores([(test, ids["Cy"], "5.5"), (test, ids["Dee"], "3")])
+    view.refresh()
+    QApplication.clipboard().setText("")
+    {a.text(): a for a in view.student_menu(0).actions()}["Copy the names under the pass mark"].trigger()
+    assert QApplication.clipboard().text() == "Cy Young\t55.0%\nDee Ward\t30.0%"

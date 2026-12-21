@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import date
 
 from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -22,9 +23,9 @@ from PySide6.QtWidgets import (
 from app.models import AttendanceStatus
 from app.services.attendance import StudentHistory
 from app.services.dashboard import attendance_rate
-from app.services.export import history_text, write_student_history_csv
+from app.services.export import history_html, history_text, write_student_history_csv
 from app.ui import style
-from app.ui.files import ask_save_path
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 
 STATUS_ORDER = (AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
@@ -103,9 +104,16 @@ class AttendanceHistoryDialog(QDialog):
         self.export_button.setAutoDefault(False)
         self.export_button.clicked.connect(self.export_csv)
         self.copy_button = buttons.addButton("Copy", QDialogButtonBox.ButtonRole.ActionRole)
-        self.copy_button.setToolTip("Copy the totals and the days not present, e.g. for a message to parents")
+        self.copy_button.setToolTip("Copy the totals and the days not present, e.g. for a message to parents (Ctrl+C)")
         self.copy_button.setAutoDefault(False)
         self.copy_button.clicked.connect(self.copy_text)
+        copy = QShortcut(QKeySequence.StandardKey.Copy, self)
+        copy.activated.connect(lambda: self.copy_button.isEnabled() and self.copy_text())
+        self.pdf_button = buttons.addButton("Save PDF…", QDialogButtonBox.ButtonRole.ActionRole)
+        self.pdf_button.setToolTip("Save the totals, each month and the days not present as a PDF to print")
+        self.pdf_button.setAutoDefault(False)
+        self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
 
         days_page = QWidget()
         days_layout = QVBoxLayout(days_page)
@@ -170,7 +178,7 @@ class AttendanceHistoryDialog(QDialog):
         self.runs_label.setText(" · ".join(runs).capitalize() if runs else "")
         self.runs_label.setVisible(bool(runs))
         style.set_color(self.runs_label, style.color(self, "danger" if current >= 2 else "warn"))
-        for widget in (self.show_all, self.export_button, self.copy_button):
+        for widget in (self.show_all, self.export_button, self.copy_button, self.pdf_button):
             widget.setEnabled(bool(marked))
         self.tabs.setTabEnabled(1, marked > 0)
         self._fill_months()
@@ -228,6 +236,16 @@ class AttendanceHistoryDialog(QDialog):
         QMessageBox.information(
             self, "Export attendance", f"Saved {days} marked day{'' if days == 1 else 's'} to\n{path}"
         )
+
+    def save_pdf(self) -> None:
+        """Save the student's attendance in this register as an A4 PDF, e.g. for a meeting with parents."""
+        name = f"{self._history.student.full_name} attendance {self._register_name}"
+        path = ask_save_path(self, "Save PDF", name, "PDF files", ".pdf")
+        title = f"Attendance · {self._history.student.full_name}"
+        page = history_html(self._history, self._register_name)
+        if path is not None and write_pdf(self, path, title, page, False):
+            who = self._history.student.full_name
+            QMessageBox.information(self, "Save PDF", f"Saved the attendance of {who} to\n{path}")
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if (

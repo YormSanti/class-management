@@ -35,12 +35,12 @@ from app.services.gradebook import (
     next_title,
 )
 from app.services.dashboard import letter_grade
-from app.services.export import write_gradebook_csv, write_gradebook_xlsx
-from app.services.roster import RosterService, matches
+from app.services.export import gradebook_html, write_gradebook_csv, write_gradebook_xlsx
+from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
 from app.ui.dialogs.assignment_dialog import AssignmentDialog
 from app.ui.dialogs.categories_dialog import CategoriesDialog
-from app.ui.files import ask_save_path
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 
 ASSIGNMENT_ID = Qt.ItemDataRole.UserRole  # on header items
@@ -95,6 +95,9 @@ class ScoreTable(QTableWidget):
 
 class GradebookView(QWidget):
     manage_subjects_requested = Signal()  # the class has no subject to grade yet
+    subject_selected = Signal(int)  # Ctrl+Page Down / Up: make this subject the current one
+    history_requested = Signal(int)  # a student whose attendance history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, grades: GradebookService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -124,6 +127,11 @@ class GradebookView(QWidget):
         self.export_button.setToolTip("Save the scores, category percents and averages as a CSV file or Excel workbook")
         self.export_button.clicked.connect(self.export_csv)
         header.addWidget(self.export_button, alignment=Qt.AlignmentFlag.AlignBottom)
+        self.pdf_button = QPushButton("Save PD&F…")
+        self.pdf_button.setToolTip("Save the scores and averages as a PDF to print, e.g. for a meeting")
+        self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
+        header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
         header.addWidget(self.categories_button, alignment=Qt.AlignmentFlag.AlignBottom)
         self.new_button = QPushButton("&New assignment")
         self.new_button.setObjectName("Primary")
@@ -133,7 +141,7 @@ class GradebookView(QWidget):
 
         self.summary = style.label("", 0.95, muted=True)
         self.category_filter = QComboBox()
-        self.category_filter.setToolTip("Show the assignments of one category only")
+        self.category_filter.setToolTip("Show the assignments of one category only (Alt+W)")
         self.category_filter.currentIndexChanged.connect(lambda _i: self._apply_filter())
         self.search = QLineEdit()
         self.search.setPlaceholderText("Find a student (Ctrl+F)")
@@ -143,6 +151,9 @@ class GradebookView(QWidget):
         summary_row = QHBoxLayout()
         summary_row.addWidget(self.summary, stretch=1)
         summary_row.addWidget(self.search)
+        show = QLabel("Sho&w")
+        show.setBuddy(self.category_filter)  # Alt+W
+        summary_row.addWidget(show)
         summary_row.addWidget(self.category_filter)
         self.table = ScoreTable()
         triggers = QAbstractItemView.EditTrigger
@@ -156,6 +167,8 @@ class GradebookView(QWidget):
         self.table.horizontalHeader().sectionClicked.connect(self._header_clicked)
         self.table.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.horizontalHeader().customContextMenuRequested.connect(self._show_header_menu)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_cell_menu)
         self.sheet_page = QWidget()
         sheet_layout = QVBoxLayout(self.sheet_page)
         sheet_layout.setContentsMargins(0, 0, 0, 0)
@@ -164,7 +177,8 @@ class GradebookView(QWidget):
         self.keys_hint = style.label(
             "Type a score: points, a percentage (85%) or ex for exempt · Enter goes to the next student, Shift+Enter back · "
             "Delete clears · Ctrl+V pastes scores from a spreadsheet · Ctrl+Z undoes · "
-            "double-click a column header to edit it, right-click for more · F1 lists every key",
+            "right-click scores to exempt them · double-click a column header to edit it, right-click for more · "
+            "F1 lists every key",
             0.85,
             muted=True,
         )
@@ -202,6 +216,10 @@ class GradebookView(QWidget):
             clear = QShortcut(QKeySequence(key), self.table)
             clear.setContext(Qt.ShortcutContext.WidgetShortcut)  # not while a score is being typed
             clear.activated.connect(self.clear_selected)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_menu)
         paste = QShortcut(QKeySequence.StandardKey.Paste, self.table)
         paste.setContext(Qt.ShortcutContext.WidgetShortcut)
         paste.activated.connect(lambda: self.paste_scores(QApplication.clipboard().text()))
@@ -221,6 +239,14 @@ class GradebookView(QWidget):
         new = QShortcut(QKeySequence.StandardKey.New, self)
         new.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         new.activated.connect(lambda: self.new_button.isEnabled() and self.new_assignment())
+        edit = QShortcut(QKeySequence("Ctrl+E"), self.table)
+        edit.setContext(Qt.ShortcutContext.WidgetShortcut)  # not while a score is being typed
+        edit.activated.connect(self.edit_current_assignment)
+        # Ctrl+Shift+Page Down / Up go to the next class; without Shift, to the next subject.
+        for keys, step in (("Ctrl+PgDown", 1), ("Ctrl+PgUp", -1)):
+            subject = QShortcut(QKeySequence(keys), self)
+            subject.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            subject.activated.connect(lambda step=step: self.step_subject(step))
         self.refresh()
 
     # --- page protocol ---------------------------------------------------------
@@ -251,8 +277,23 @@ class GradebookView(QWidget):
             self.subtitle.setText(school_class.display_name if school_class else "")
         self.categories_button.setEnabled(self.sheet is not None)
         self.export_button.setEnabled(self.sheet is not None and bool(self.sheet.assignments))
+        self.pdf_button.setEnabled(self.export_button.isEnabled())
         self.new_button.setEnabled(self.sheet is not None and bool(self.sheet.categories))
         self._show_state()
+
+    def step_subject(self, step: int) -> None:
+        """Go to the next (1) or previous (-1) subject of the class, round from the last to
+        the first, keeping a score being typed."""
+        subjects = self.roster.list_subjects(self.class_id) if self.class_id is not None else []
+        ids = [x.id for x in subjects]
+        if len(ids) < 2 or self.subject_id not in ids:
+            return
+        if self.table.state() == QAbstractItemView.State.EditingState:
+            for editor in self.table.viewport().findChildren(QLineEdit):
+                if editor.isVisible():
+                    self.table.commitData(editor)
+                    self.table.closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+        self.subject_selected.emit(ids[(ids.index(self.subject_id) + step) % len(ids)])
 
     def export_csv(self) -> None:
         school_class = self.roster.get_class(self.class_id) if self.class_id is not None else None
@@ -272,6 +313,20 @@ class GradebookView(QWidget):
             return
         n = len(self.sheet.students)
         QMessageBox.information(self, "Export grades", f"Saved the grades of {n} student{'' if n == 1 else 's'} to\n{path}")
+
+    def save_pdf(self) -> None:
+        """Save the gradebook as an A4 landscape PDF, students in the order shown."""
+        school_class = self.roster.get_class(self.class_id) if self.class_id is not None else None
+        if self.sheet is None or school_class is None or not self.sheet.assignments:
+            return
+        title = f"{self.sheet.subject.name} · {school_class.display_name}"
+        name = f"{school_class.display_name} {self.sheet.subject.name} grades"
+        path = ask_save_path(self, "Save PDF", name, "PDF files", ".pdf")
+        if path is None:
+            return
+        page = gradebook_html(self.sheet, title, self.pass_mark, self.students_shown())
+        if write_pdf(self, path, title, page, True):
+            QMessageBox.information(self, "Save PDF", f"Saved the gradebook to\n{path}")
 
     def edit_categories(self) -> None:
         if self.subject_id is None:
@@ -301,6 +356,11 @@ class GradebookView(QWidget):
         if dialog.exec() and dialog.saved:
             self.refresh()
             self.go_to_assignment(dialog.saved.id)
+
+    def edit_current_assignment(self) -> None:
+        """Edit the assignment of the selected column, as a double-click on its header does."""
+        if (assignment_id := self.assignment_at(self.table.currentColumn())) is not None:
+            self.edit_assignment(assignment_id)
 
     def edit_assignment(self, assignment_id: int) -> None:
         assignment = self.grades.get_assignment(assignment_id)
@@ -370,11 +430,66 @@ class GradebookView(QWidget):
         if assignment_id is None:
             return None
         menu = QMenu(self)
-        menu.addAction("&Edit…", lambda: self.edit_assignment(assignment_id))
+        menu.addAction("&Edit…\tCtrl+E", lambda: self.edit_assignment(assignment_id))
         fill = menu.addAction("&Fill empty cells…", lambda: self.ask_fill_empty(assignment_id))
         fill.setEnabled(self.sheet.entered(assignment_id) < len(self.sheet.students))
+        names = menu.addAction("Copy the &names without a score", lambda: self.copy_not_entered(assignment_id))
+        names.setEnabled(fill.isEnabled())
         menu.addAction("&Delete…", lambda: self.delete_assignment(assignment_id))
         return menu
+
+    def copy_not_entered(self, assignment_id: int) -> None:
+        """Copy the names of the students with nothing entered for the assignment, one a line,
+        e.g. to chase missing homework."""
+        students = self.sheet.not_entered(assignment_id)
+        if not students:
+            return
+        QApplication.clipboard().setText("\n".join(s.full_name for s in students))
+        n = len(students)
+        self.summary.setText(f"Copied {n} name{'' if n == 1 else 's'} without a score · " + self._summary_text())
+
+    def cell_menu(self) -> QMenu | None:
+        """What can be done with the selected score cells, for a right-click on them."""
+        cells = self.selected_cells()
+        if not cells:
+            return None
+        n = len(cells)
+        menu = QMenu(self)
+        exempt = menu.addAction(f"&Exempt{'' if n == 1 else f' all {n}'}\tex", self.exempt_selected)
+        exempt.setEnabled(any(self._score_text(a, s) != EXEMPT_TEXT for _r, _c, a, s in cells))
+        clear = menu.addAction("C&lear\tDelete", self.clear_selected)
+        clear.setEnabled(any(self._score_text(a, s) for _r, _c, a, s in cells))
+        menu.addSeparator()
+        menu.addAction("&Copy\tCtrl+C", lambda: QApplication.clipboard().setText(self.selection_text()))
+        paste = menu.addAction("&Paste\tCtrl+V", lambda: self.paste_scores(QApplication.clipboard().text()))
+        paste.setEnabled(bool(QApplication.clipboard().text()))
+        return menu
+
+    def student_menu(self, row: int) -> QMenu | None:
+        """What can be done for the student of `row`, for a right-click on their name."""
+        student_id = self.student_at(row)
+        if student_id is None:
+            return None
+        menu = QMenu(self)
+        menu.addAction("&Attendance history…", lambda: self.history_requested.emit(student_id))
+        menu.addAction("Edit &student…", lambda: self.edit_student_requested.emit(student_id))
+        return menu
+
+    def _show_cell_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if not index.isValid():
+            return
+        if not self.table.selectionModel().isSelected(index):
+            self.table.setCurrentCell(index.row(), index.column())
+        if menu := self.student_menu(index.row()) if index.column() == 0 else self.cell_menu():
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()
+
+    def _show_current_menu(self) -> None:
+        """The menu of the selected scores or name, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._show_cell_menu(self.table.visualRect(index).center())
 
     def _show_header_menu(self, pos) -> None:
         head = self.table.horizontalHeader()
@@ -491,6 +606,7 @@ class GradebookView(QWidget):
             name = QTableWidgetItem(student.full_name)
             name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
             name.setData(STUDENT_ID, student.id)
+            name.setToolTip(student_tip(student))  # e.g. notes about extra time in tests
             table.setItem(row, 0, name)
             for col, assignment in enumerate(sheet.assignments, start=1):
                 table.setItem(row, col, self._score_item(assignment.id, student.id))
@@ -659,6 +775,17 @@ class GradebookView(QWidget):
             self._update_row(row)
         self._remember(before)
 
+    def exempt_selected(self) -> None:
+        """Mark the selected scores exempt, left out of the averages, as typing ex does."""
+        cells = [c for c in self.selected_cells() if self._score_text(c[2], c[3]) != EXEMPT_TEXT]
+        if not cells:
+            return
+        before = [(a, s, self._score_text(a, s)) for _r, _c, a, s in cells]
+        self.grades.enter_scores([(a, s, EXEMPT_TEXT) for _r, _c, a, s in cells])
+        for row in sorted({c[0] for c in cells}):
+            self._update_row(row)
+        self._remember(before)
+
     def selection_text(self) -> str:
         """The selected cells as tab-separated lines for a spreadsheet. With the names in
         the selection, a first line gives the column titles. Students hidden by Find and
@@ -792,6 +919,9 @@ class GradebookView(QWidget):
         parts = [f"{n} assignment{'' if n == 1 else 's'}" if n else "No assignments yet"]
         if (average := sheet.class_average()) is not None:
             parts.append(f"class average {percent_text(average)}")
+        averages = [sheet.average(st.id) for st in sheet.students]
+        if failing := sum(a is not None and a < self.pass_mark for a in averages):
+            parts.append(f"{failing} under the pass mark of {format_number(self.pass_mark)}%")
         missing = sum(self._is_missing(a, st.id) for a in sheet.assignments for st in sheet.students)
         if missing:
             parts.append(f"{missing} missing, shaded")

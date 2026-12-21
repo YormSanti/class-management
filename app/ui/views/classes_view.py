@@ -1,4 +1,4 @@
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -196,6 +196,12 @@ class ClassesView(QWidget):
         edit.setContext(Qt.ShortcutContext.WidgetShortcut)
         edit = QShortcut(QKeySequence(Qt.Key.Key_F2), self.subject_table, activated=self._edit_subject_by_key)
         edit.setContext(Qt.ShortcutContext.WidgetShortcut)
+        # Shift+F10 or the menu key, like a right-click on the selected row
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.class_table, activated=self._show_current_class_menu)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key = QShortcut(QKeySequence(keys), self.subject_table, activated=self._show_current_subject_menu)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
 
         self.refresh()
 
@@ -303,13 +309,19 @@ class ClassesView(QWidget):
             self.delete_class_requested.emit()  # the main window asks first
 
     def _show_class_menu(self, pos) -> None:
-        row = self.class_table.rowAt(pos.y())
+        self._open_class_menu(self.class_table.rowAt(pos.y()), pos)
+
+    def _show_current_class_menu(self) -> None:
+        row = self.class_table.currentRow()
+        self._open_class_menu(row, self.class_table.visualRect(self.class_table.currentIndex()).center())
+
+    def _open_class_menu(self, row: int, pos) -> None:
         if row < 0:
             return
         self.class_table.selectRow(row)  # makes it the current class
-        menu = self.class_menu()
-        menu.exec(self.class_table.viewport().mapToGlobal(pos))
-        menu.deleteLater()  # a new one is made for each right-click
+        if menu := self.class_menu():
+            menu.exec(self.class_table.viewport().mapToGlobal(pos))
+            menu.deleteLater()  # a new one is made for each right-click
 
     def class_menu(self) -> QMenu:
         """What can be done with the current class, for a right-click on its row."""
@@ -325,12 +337,20 @@ class ClassesView(QWidget):
         return menu
 
     def _show_subject_menu(self, pos) -> None:
-        row = self.subject_table.rowAt(pos.y())
+        self._open_subject_menu(self.subject_table.rowAt(pos.y()), pos)
+
+    def _show_current_subject_menu(self) -> None:
+        """Also with no subject yet, to offer Add subject…."""
+        row = self.subject_table.currentRow()
+        rect = self.subject_table.visualRect(self.subject_table.currentIndex()) if row >= 0 else None
+        self._open_subject_menu(row, rect.center() if rect else QPoint(0, 0))
+
+    def _open_subject_menu(self, row: int, pos) -> None:
         if row >= 0:
             self.subject_table.selectRow(row)  # makes it the current subject
-        menu = self.subject_menu()
-        menu.exec(self.subject_table.viewport().mapToGlobal(pos))
-        menu.deleteLater()
+        if menu := self.subject_menu():
+            menu.exec(self.subject_table.viewport().mapToGlobal(pos))
+            menu.deleteLater()
 
     def subject_menu(self) -> QMenu:
         """What can be done with the current subject, or in the empty list, for a right-click."""

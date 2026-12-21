@@ -141,6 +141,34 @@ def roster_tsv(students: Sequence[Student]) -> str:
     return "".join("\t".join(str(_safe_cell(v)) for v in row) + "\n" for row in rows)
 
 
+def roster_html(students: Sequence[Student], title: str, printed: date | None = None) -> str:
+    """A class list as a printable page, numbered in the order given, e.g. to tick off
+    on a trip; the Student # column only when someone has a number, inactive students greyed."""
+    printed = printed or date.today()
+    numbered = any(s.student_no for s in students)
+    border = "border: 1px solid #999; padding: 3px 6px;"
+    cell = f'style="{border} text-align: center;"'
+    text = f'style="{border} text-align: left;"'
+    labels = [("", cell)] + ([("Student #", cell)] if numbered else [])
+    labels += [("Last name", text), ("First name", text), ("Notes", text)]
+    lines = ["<tr>" + "".join(f"<th {style}>{label}</th>" for label, style in labels) + "</tr>"]
+    for n, s in enumerate(students, 1):
+        cells = [f"<td {cell}>{n}</td>"] + ([f"<td {cell}>{html.escape(s.student_no or '')}</td>"] if numbered else [])
+        cells += [f"<td {text}>{html.escape(value)}</td>" for value in (s.last_name, s.first_name, s.notes)]
+        lines.append(("<tr>" if s.active else '<tr style="color: #777;">') + "".join(cells) + "</tr>")
+    about = f"{len(students)} student{'' if len(students) == 1 else 's'}"
+    if inactive := sum(not s.active for s in students):
+        about += f" · {inactive} inactive, in grey"
+    about += f" · printed {printed.day} {printed:%B} {printed.year}"
+    return (
+        '<html><body style="font-family: sans-serif; font-size: 10pt;">'
+        f'<h2 style="margin-bottom: 2px;">{html.escape(title)}</h2>'
+        f'<p style="color: #555;">{about}</p>'
+        '<table width="100%" style="border-collapse: collapse;" cellspacing="0">' + "".join(lines) + "</table>"
+        "</body></html>"
+    )
+
+
 WHOLE_CLASS = "Whole class"  # the last name of the totals row in attendance CSVs
 
 
@@ -247,6 +275,48 @@ def history_text(history: StudentHistory, register_name: str) -> str:
         note = f" ({record.note})" if record.note else ""
         lines.append(f"{day:%a} {day.day} {day:%b %Y}: {record.status.value.capitalize()}{note}")
     return "\n".join(lines) + "\n"
+
+
+def history_html(history: StudentHistory, register_name: str, printed: date | None = None) -> str:
+    """A student's attendance in one register as a printable page, e.g. for a meeting with
+    parents: the totals, each month's totals and rate, newest first, and every day not
+    present, oldest first, with its note."""
+    printed = printed or date.today()
+    cell = 'style="border: 1px solid #999; padding: 3px 6px; text-align: center;"'
+    text = 'style="border: 1px solid #999; padding: 3px 6px; text-align: left;"'
+    table = '<table width="100%" style="border-collapse: collapse;" cellspacing="0">'
+    statuses = ("present", "late", "absent", "excused")
+    counts, rate = history.counts(), history.rate
+    totals = " · ".join(f"{counts[s]} {s}" for s in statuses)
+    totals += "" if rate is None else f" · attendance {rate:.0f}%"
+    months = [f"<tr><th {text}>Month</th>" + "".join(f"<th {cell}>{s.capitalize()}</th>" for s in statuses)
+              + f"<th {cell}>Rate</th></tr>"]  # fmt: skip
+    for first, month in history.by_month():
+        month_rate = attendance_rate(month)
+        months.append(
+            f"<tr><td {text}>{first:%B %Y}</td>" + "".join(f"<td {cell}>{month[s]}</td>" for s in statuses)
+            + f"<td {cell}>{'—' if month_rate is None else f'{month_rate:.0f}%'}</td></tr>"
+        )  # fmt: skip
+    days = [f"<tr><th {text}>Day</th><th {text}>Status</th><th {text}>Note</th></tr>"]
+    for record in sorted(history.not_present, key=lambda r: r.date):
+        day = record.date
+        days.append(
+            f"<tr><td {text}>{day:%a} {day.day} {day:%b %Y}</td><td {text}>{record.status.value.capitalize()}</td>"
+            f"<td {text}>{html.escape(record.note)}</td></tr>"
+        )
+    body = [
+        f'<h2 style="margin-bottom: 2px;">{html.escape(history.student.full_name)}</h2>',
+        f'<p style="color: #555;">{html.escape(register_name)} register · printed '
+        f"{printed.day} {printed:%B} {printed.year}</p>",
+        f"<p><b>{totals}</b></p>",
+    ]
+    if history.records:
+        body += ['<h3 style="margin-bottom: 2px;">By month</h3>', table + "".join(months) + "</table>"]
+        body.append('<h3 style="margin-bottom: 2px;">Days not present</h3>')
+        body.append(table + "".join(days) + "</table>" if history.not_present else "<p>Present every marked day.</p>")
+    else:
+        body.append("<p>No marks yet in this register.</p>")
+    return '<html><body style="font-family: sans-serif; font-size: 10pt;">' + "".join(body) + "</body></html>"
 
 
 def absence_report(register: DayRegister, title: str) -> str:
@@ -444,6 +514,71 @@ def write_gradebook_xlsx(path: Path, sheet: GradeSheet) -> None:
     """Save one subject's gradebook as an Excel workbook, the same columns as the CSV,
     with the students' names kept in view while scrolling."""
     _write_xlsx(path, _gradebook_rows(sheet), sheet.subject.name, frozen="D2")
+
+
+def gradebook_html(
+    sheet: GradeSheet,
+    title: str,
+    pass_mark: float,
+    students: Sequence[Student] | None = None,
+    printed: date | None = None,
+) -> str:
+    """A subject's gradebook as a printable page: a row per student (in the order of
+    `students`, by default the sheet's) with their scores, average and grade, averages
+    under `pass_mark` in red and missing work (nothing entered for an assignment dated
+    before `printed`) shaded; the last row gives each assignment's class average."""
+    printed = printed or date.today()
+    students = list(sheet.students if students is None else students)
+    border = "border: 1px solid #999; padding: 3px 5px;"
+    cell = f'style="{border} text-align: center;"'
+    name_cell = f'style="{border} text-align: left;"'
+    head = [f"<th {name_cell}>Student</th>"]
+    head += [f"<th {cell}>{html.escape(a.title)}<br>/ {format_number(a.max_score)}</th>" for a in sheet.assignments]
+    head += [f"<th {cell}>Average</th>", f"<th {cell}>Grade</th>"]
+    lines = ["<tr>" + "".join(head) + "</tr>"]
+    missing = 0
+    for student in students:
+        cells = [f"<td {name_cell}>{html.escape(student.full_name)}</td>"]
+        for a in sheet.assignments:
+            if sheet.is_entered(a.id, student.id):
+                score = sheet.score(a.id, student.id)
+                cells.append(f"<td {cell}>{'ex' if score is None else format_number(score)}</td>")
+            elif a.date is not None and a.date < printed:
+                missing += 1
+                cells.append(f'<td style="{border} background-color: #fde9c8;"></td>')
+            else:
+                cells.append(f"<td {cell}></td>")
+        average = sheet.average(student.id)
+        if average is None:
+            cells += [f"<td {cell}>—</td>", f"<td {cell}></td>"]
+        else:
+            low = " color: #b00020; font-weight: bold;" if average < pass_mark else ""
+            mark = f'style="{border} text-align: center;{low}"'
+            cells += [f"<td {mark}>{average:.0f}%</td>", f"<td {mark}>{letter_grade(average)}</td>"]
+        lines.append("<tr>" + "".join(cells) + "</tr>")
+    bold = f'style="{border} text-align: center; font-weight: bold;"'
+    totals = [f'<td style="{border} text-align: left; font-weight: bold;">Class average</td>']
+    for a in sheet.assignments:
+        value = sheet.assignment_average(a.id)
+        totals.append(f"<td {bold}>{'—' if value is None else f'{value:.0f}%'}</td>")
+    overall = sheet.class_average()
+    totals += [f"<td {bold}>{'—' if overall is None else f'{overall:.0f}%'}</td>", f"<td {bold}></td>"]
+    lines.append("<tr>" + "".join(totals) + "</tr>")
+    n = len(sheet.assignments)
+    about = [f"{len(students)} student{'' if len(students) == 1 else 's'}", f"{n} assignment{'' if n == 1 else 's'}"]
+    failing = sum((a := sheet.average(s.id)) is not None and a < pass_mark for s in students)
+    if failing:
+        about.append(f"{failing} under the pass mark of {format_number(pass_mark)}%, in red")
+    if missing:
+        about.append(f"{missing} missing, shaded")
+    about.append(f"printed {printed.day} {printed:%B} {printed.year}")
+    return (
+        '<html><body style="font-family: sans-serif; font-size: 9pt;">'
+        f'<h2 style="margin-bottom: 2px;">{html.escape(title)}</h2>'
+        f'<p style="color: #555;">{" · ".join(about)}</p>'
+        '<table width="100%" style="border-collapse: collapse;" cellspacing="0">' + "".join(lines) + "</table>"
+        "</body></html>"
+    )
 
 
 def _ranking_rows(ranking: Ranking, overall: bool) -> list[Sequence[object]]:

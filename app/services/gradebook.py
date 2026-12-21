@@ -178,6 +178,10 @@ class GradeSheet:
         """How many of the students listed have a score (or exemption) for the assignment."""
         return sum(self.is_entered(assignment_id, s.id) for s in self.students)
 
+    def not_entered(self, assignment_id: int) -> list[Student]:
+        """The students listed with nothing entered for the assignment, not even an exemption."""
+        return [s for s in self.students if not self.is_entered(assignment_id, s.id)]
+
     def assignment_average(self, assignment_id: int) -> float | None:
         """The listed students' mean percent on the assignment; exempt ones left out."""
         assignment = next(a for a in self.assignments if a.id == assignment_id)
