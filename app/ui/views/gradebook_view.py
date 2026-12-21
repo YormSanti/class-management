@@ -433,8 +433,20 @@ class GradebookView(QWidget):
         menu.addAction("&Edit…\tCtrl+E", lambda: self.edit_assignment(assignment_id))
         fill = menu.addAction("&Fill empty cells…", lambda: self.ask_fill_empty(assignment_id))
         fill.setEnabled(self.sheet.entered(assignment_id) < len(self.sheet.students))
+        names = menu.addAction("Copy the &names without a score", lambda: self.copy_not_entered(assignment_id))
+        names.setEnabled(fill.isEnabled())
         menu.addAction("&Delete…", lambda: self.delete_assignment(assignment_id))
         return menu
+
+    def copy_not_entered(self, assignment_id: int) -> None:
+        """Copy the names of the students with nothing entered for the assignment, one a line,
+        e.g. to chase missing homework."""
+        students = self.sheet.not_entered(assignment_id)
+        if not students:
+            return
+        QApplication.clipboard().setText("\n".join(s.full_name for s in students))
+        n = len(students)
+        self.summary.setText(f"Copied {n} name{'' if n == 1 else 's'} without a score · " + self._summary_text())
 
     def cell_menu(self) -> QMenu | None:
         """What can be done with the selected score cells, for a right-click on them."""

@@ -298,16 +298,18 @@ def test_header_menu_deletes_an_assignment_after_asking(window: MainWindow, rost
     view.table.item(0, 1).setText("9")
     assert view.header_menu(0) is None and view.header_menu(3) is None
     menu = view.header_menu(1)
-    assert [a.text() for a in menu.actions()] == ["&Edit…\tCtrl+E", "&Fill empty cells…", "&Delete…"]
+    assert [a.text() for a in menu.actions()] == [
+        "&Edit…\tCtrl+E", "&Fill empty cells…", "Copy the &names without a score", "&Delete…"
+    ]  # fmt: skip
 
     questions = []
     answer = QMessageBox.StandardButton.No
     monkeypatch.setattr(QMessageBox, "question", lambda *a: questions.append(a[2]) or answer)
-    menu.actions()[2].trigger()
+    menu.actions()[3].trigger()
     assert questions == ["Delete Test 1 with its 1 score?\n\nThis can't be undone."]
     assert view.table.columnCount() == 4
     answer = QMessageBox.StandardButton.Yes
-    menu.actions()[2].trigger()
+    menu.actions()[3].trigger()
     assert view.table.columnCount() == 3
     assert view.table.horizontalHeaderItem(1).text() == "Homework\n/ 5"
 
@@ -1000,3 +1002,20 @@ def test_a_names_menu_edits_the_student_eg_their_notes(window: MainWindow, roste
     assert opened == ["Ada Lovelace"]
     assert view.table.item(0, 0).toolTip().endswith("Extra time in tests")  # read again
     assert window.stack.currentWidget() is view
+
+
+def test_header_menu_copies_the_names_without_a_score(window: MainWindow, roster: RosterService):
+    _maths, ada, test, homework = _graded_class(window, roster)
+    grades = window.gradebook_view.grades
+    grades.enter_score(test, ada, "8")
+    grades.enter_score(homework, ada, "ex")
+    view = window.gradebook_view
+    view.refresh()
+    QApplication.clipboard().setText("")
+    column = next(c for c in range(1, 3) if view.assignment_at(c) == test)
+    {a.text(): a for a in view.header_menu(column).actions()}["Copy the &names without a score"].trigger()
+    assert QApplication.clipboard().text() == "Bob Smith"
+    assert view.summary.text().startswith("Copied 1 name without a score · ")
+    grades.enter_score(test, view.sheet.students[1].id, "5")
+    view.refresh()
+    assert not {a.text(): a for a in view.header_menu(column).actions()}["Copy the &names without a score"].isEnabled()
