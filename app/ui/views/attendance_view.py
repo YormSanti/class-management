@@ -207,6 +207,12 @@ class MonthView(QWidget):
         self.table.cellDoubleClicked.connect(self._open_cell)
         self.table.horizontalHeader().sectionDoubleClicked.connect(lambda col: self._open_cell(-1, col))
         self.table.installEventFilter(self)  # Enter opens the selected day
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_cell_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_cell_menu)
         for keys, months in (("PgUp", -1), ("PgDown", 1)):  # the month has no pages to scroll
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -404,6 +410,48 @@ class MonthView(QWidget):
             self.day_requested.emit(self.register.days[col - 1])
         elif col == 0 and 0 <= row < len(self.register.rows):
             self.history_requested.emit(self.register.rows[row].student.id)
+
+    def cell_menu(self, row: int, col: int) -> QMenu | None:
+        """What can be done with a mark cell or a student's name, for a right-click on it."""
+        if self.register is None or not 0 <= row < len(self.register.rows):
+            return None
+        student_id = self.register.rows[row].student.id
+        menu = QMenu(self)
+        if cell := self._cell(row, col):
+            day = cell[1]
+            status = self.register.rows[row].statuses.get(day)
+            for each in STATUSES:
+                action = menu.addAction(f"{each.value.capitalize()}\t{each.value[0].upper()}")
+                action.setCheckable(True)
+                action.setChecked(status is each)
+                action.triggered.connect(lambda _checked, s=each: self.mark_requested.emit(student_id, day, s))
+            clear = menu.addAction("Clear the mark\tDelete", lambda: self.mark_requested.emit(student_id, day, None))
+            clear.setEnabled(status is not None)
+            menu.addSeparator()
+            menu.addAction(f"Open {day.day} {day:%B}\tEnter", lambda: self.day_requested.emit(day))
+        elif col != 0:
+            return None  # the totals
+        menu.addAction("Show history…\tH", lambda: self.history_requested.emit(student_id))
+        menu.addSeparator()
+        menu.addAction("Copy the month", self.copy_table)
+        return menu
+
+    def _show_cell_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if index.isValid():
+            self._open_cell_menu(index.row(), index.column(), pos)
+
+    def _show_current_cell_menu(self) -> None:
+        """The selected cell's menu, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._open_cell_menu(index.row(), index.column(), self.table.visualRect(index).center())
+
+    def _open_cell_menu(self, row: int, col: int, pos) -> None:
+        self.table.setCurrentCell(row, col)
+        if menu := self.cell_menu(row, col):
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()  # a new one is made for each right-click
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.table and event.type() == QEvent.Type.KeyPress:

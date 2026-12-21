@@ -38,6 +38,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Attendance, Day tab", "Ctrl+F", "Find a student by name or number; Enter goes back to the list"),
     ("Attendance, Month tab", "Enter", "Open the selected day"),
     ("Attendance, Month tab", "H", "Show the selected student's attendance history"),
+    ("Attendance, Month tab", "Shift+F10", "List what can be done with the selected mark or name, like right-clicking it"),
     ("Attendance, Month tab", "Alt+Left  Alt+Right, Page Up  Page Down", "Previous or next month"),
     ("Attendance, Month tab", "Alt+Home", "This month"),
     ("Attendance, Month tab", "Ctrl+F", "Find a student's row by name or number; Enter goes back to the table"),

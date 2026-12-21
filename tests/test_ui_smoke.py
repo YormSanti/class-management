@@ -2981,6 +2981,58 @@ def test_attendance_month_cells_can_be_marked(window: MainWindow, roster: Roster
     assert month.register.rows[0].statuses == {}
 
 
+def test_attendance_month_cell_menu_marks_opens_the_day_or_the_history(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from datetime import date
+
+    from PySide6.QtGui import QShortcut
+
+    from app.models import AttendanceStatus
+    from app.ui.views import attendance_view
+
+    view = _attendance_page(window, roster)  # Friday 6 November 2026
+    view.tabs.setCurrentWidget(view.month_view)
+    month = view.month_view
+    col = 1 + month.register.days.index(date(2026, 11, 4))
+    actions = {a.text().split("\t")[0]: a for a in month.cell_menu(1, col).actions() if a.text()}
+    assert list(actions) == [
+        "Present", "Late", "Absent", "Excused", "Clear the mark", "Open 4 November", "Show history…", "Copy the month"
+    ]  # fmt: skip
+    assert not actions["Clear the mark"].isEnabled()
+    actions["Absent"].trigger()
+    assert month.register.rows[1].statuses == {date(2026, 11, 4): AttendanceStatus.ABSENT}
+    actions = {a.text().split("\t")[0]: a for a in month.cell_menu(1, col).actions() if a.text()}
+    assert actions["Absent"].isChecked() and actions["Clear the mark"].isEnabled()
+    histories = []
+
+    class FakeDialog:
+        chosen_day = None
+
+        def __init__(self, history, *_args):
+            histories.append(history.student.full_name)
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(attendance_view, "AttendanceHistoryDialog", FakeDialog)
+    names = {a.text().split("\t")[0]: a for a in month.cell_menu(1, 0).actions() if a.text()}
+    assert list(names) == ["Show history…", "Copy the month"]
+    names["Show history…"].trigger()
+    assert histories == [month.register.rows[1].student.full_name]
+    assert month.cell_menu(1, len(month.register.days) + 1) is None  # a total
+    assert month.cell_menu(len(month.register.rows), col) is None  # the last row
+    actions["Open 4 November"].trigger()
+    assert view.day == date(2026, 11, 4) and view.tabs.currentIndex() == 0
+
+    shown = []
+    monkeypatch.setattr(month, "cell_menu", lambda row, col: shown.append((row, col)))  # no menu to open
+    month.table.setCurrentCell(0, col)
+    keys = {x.key().toString(): x for x in month.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert shown == [(0, col)]
+
+
 def test_attendance_month_name_opens_the_history(window: MainWindow, roster: RosterService, monkeypatch):
     from app.ui.views import attendance_view
 

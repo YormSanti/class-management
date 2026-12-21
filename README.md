@@ -47,7 +47,8 @@ On the Attendance page's Day tab:
 - Ctrl+F finds a student, Alt+← / Alt+→ change the day, Alt+Home goes to today.
 - Ctrl+Z undoes and Ctrl+Y redoes.
 
-On the Month tab the same letters mark the selected cell, H shows the student's history,
+On the Month tab the same letters mark the selected cell (or right-click it, or press
+Shift+F10, to choose a mark or open the day), H shows the student's history,
 Ctrl+F finds a student's row and Alt+← / Alt+→ (or Page Up / Page Down) change the month. Its **Export…** saves
 the month as CSV or as an Excel workbook, and **Export period…** each student's totals for
 any dates, e.g. a term, as CSV, an Excel workbook or a PDF. Right-clicking a student on the Day tab
