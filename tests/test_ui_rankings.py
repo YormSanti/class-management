@@ -327,7 +327,10 @@ def test_right_clicking_a_student_offers_their_scores_and_attendance(window: Mai
     window.show_page("Rankings")
     assert view.student_menu(99) is None
     actions = {a.text().split("\t")[0]: a for a in view.student_menu(1).actions() if a.text()}
-    assert list(actions) == ["Scores in the gradebook", "Attendance history…", "Edit student…", "Copy the ranking"]
+    assert list(actions) == [
+        "Scores in the gradebook", "Attendance history…", "Edit student…", "Copy the ranking",
+        "Copy the names under the pass mark",
+    ]  # fmt: skip
     actions["Scores in the gradebook"].trigger()
     gradebook = window.gradebook_view
     assert window.stack.currentWidget() is gradebook
@@ -360,3 +363,20 @@ def test_shift_f10_lists_what_can_be_done_for_the_selected_student(
     view.table.setCurrentCell(0, 0)
     keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
     assert shown == [1, 0]
+
+
+def test_the_names_under_the_pass_mark_are_copied(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QApplication
+
+    _class_id, test, ids = _ranked_class(window, roster)
+    grades = window.gradebook_view.grades
+    grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.refresh()
+    actions = {a.text(): a for a in view.student_menu(0).actions()}
+    assert not actions["Copy the names under the pass mark"].isEnabled()  # 70% and 90%
+    grades.enter_scores([(test, ids["Cy"], "5.5"), (test, ids["Dee"], "3")])
+    view.refresh()
+    QApplication.clipboard().setText("")
+    {a.text(): a for a in view.student_menu(0).actions()}["Copy the names under the pass mark"].trigger()
+    assert QApplication.clipboard().text() == "Cy Young\t55.0%\nDee Ward\t30.0%"

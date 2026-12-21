@@ -160,6 +160,8 @@ Averages are shown to one decimal, and students whose averages look the same sha
 place, marked `2=`. Whether the next place is then 4th or 3rd is set under
 **Settings → Rankings**. Averages under the pass mark are shown in red, **Export…**
 saves the ranking as CSV or an Excel workbook and **Save PDF…** saves it to print.
+Right-clicking a student also copies the names and averages of those under the pass mark,
+e.g. for a list of who needs support.
 
 ## Seating
 

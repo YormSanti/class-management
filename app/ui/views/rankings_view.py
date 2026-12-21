@@ -193,6 +193,8 @@ class RankingsView(QWidget):
         menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(student.id))
         menu.addSeparator()
         menu.addAction("Copy the ranking\tCtrl+C", self.copy_ranking)
+        under = menu.addAction("Copy the names under the pass mark", self.copy_under_pass_mark)
+        under.setEnabled(bool(self._under_pass_mark()))
         return menu
 
     def _show_menu(self, pos) -> None:
@@ -212,6 +214,17 @@ class RankingsView(QWidget):
         """Copy the whole ranking, to paste into a spreadsheet."""
         if self.ranking is not None and self.ranking.ranked:
             QApplication.clipboard().setText(ranking_tsv(self.ranking, self.overall))
+
+    def _under_pass_mark(self) -> list:
+        return [r for r in self.ranking.ranked if r.average < self.pass_mark] if self.ranking else []
+
+    def copy_under_pass_mark(self) -> None:
+        """Copy the names and averages of the students under the pass mark, one a line,
+        e.g. for a list of who needs support."""
+        if failing := self._under_pass_mark():
+            QApplication.clipboard().setText(
+                "\n".join(f"{r.student.full_name}\t{average_text(r.average)}" for r in failing)
+            )
 
     # --- page protocol ---------------------------------------------------------
 
