@@ -44,6 +44,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Gradebook", "Enter", "Save the score and go to the next student"),
     ("Gradebook", "Shift+Enter", "Save the score and go back to the student before"),
     ("Gradebook", "Delete", "Clear the selected scores"),
+    ("Gradebook", "Shift+F10", "List what can be done with the selected scores or name, like right-clicking them"),
     ("Gradebook", "Ctrl+C  Ctrl+V", "Copy the selected scores, or paste scores copied from a spreadsheet"),
     ("Gradebook", "Ctrl+Z", "Undo the last change to the scores"),
     ("Gradebook", "Ctrl+Y", "Redo what was undone"),

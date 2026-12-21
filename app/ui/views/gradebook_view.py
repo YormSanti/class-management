@@ -214,6 +214,10 @@ class GradebookView(QWidget):
             clear = QShortcut(QKeySequence(key), self.table)
             clear.setContext(Qt.ShortcutContext.WidgetShortcut)  # not while a score is being typed
             clear.activated.connect(self.clear_selected)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_menu)
         paste = QShortcut(QKeySequence.StandardKey.Paste, self.table)
         paste.setContext(Qt.ShortcutContext.WidgetShortcut)
         paste.activated.connect(lambda: self.paste_scores(QApplication.clipboard().text()))
@@ -457,6 +461,12 @@ class GradebookView(QWidget):
         if menu := self.student_menu(index.row()) if index.column() == 0 else self.cell_menu():
             menu.exec(self.table.viewport().mapToGlobal(pos))
             menu.deleteLater()
+
+    def _show_current_menu(self) -> None:
+        """The menu of the selected scores or name, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._show_cell_menu(self.table.visualRect(index).center())
 
     def _show_header_menu(self, pos) -> None:
         head = self.table.horizontalHeader()

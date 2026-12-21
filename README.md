@@ -59,7 +59,7 @@ undoes, Ctrl+F finds a student and Ctrl+N adds an assignment; Alt+W chooses whet
 assignments of all categories are shown, or of one, e.g. Tests. Ctrl+Page Down / Page Up go
 to the gradebook of the next or previous subject of the class. Right-clicking selected scores
 marks them exempt or clears them; right-clicking a name offers the student's attendance
-history. Double-click a column header to edit the assignment; right-click it to fill its
+history. Shift+F10 (or the menu key) lists the same for the selected scores or name. Double-click a column header to edit the assignment; right-click it to fill its
 empty cells or delete it.
 
 On the Rankings page, Alt+R chooses what to rank by: all subjects or one of them,

@@ -929,3 +929,24 @@ def test_alt_w_chooses_the_category_shown(window: MainWindow, roster: RosterServ
     QTest.keyClick(view.table, Qt.Key.Key_W, Qt.KeyboardModifier.AltModifier)
     assert view.category_filter.hasFocus()
     assert ("Gradebook", "Alt+W") in {(where, keys) for where, keys, _what in SHORTCUTS}
+
+
+def test_shift_f10_lists_what_can_be_done_with_the_selected_scores_or_name(
+    window: MainWindow, roster: RosterService, monkeypatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    _graded_class(window, roster)
+    view = window.gradebook_view
+    view.resize(900, 600)
+    view.refresh()
+    shown = []
+    monkeypatch.setattr(view, "cell_menu", lambda: shown.append("scores"))  # no menu to open
+    monkeypatch.setattr(view, "student_menu", lambda row: shown.append(row))
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    view.table.setCurrentCell(1, 2)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(1, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == ["scores", 1]
