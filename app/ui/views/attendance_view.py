@@ -592,6 +592,7 @@ class AttendanceView(QWidget):
 
     class_selected = Signal(int)
     navigate_requested = Signal(str)  # a page name, e.g. "Manage classes"
+    scores_requested = Signal(int, object)  # a student, and the subject of the register shown or None
 
     def __init__(self, attendance: AttendanceService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -1334,6 +1335,10 @@ class AttendanceView(QWidget):
         note.setEnabled(row.status is not None)
         menu.addAction("Mark several days…\tD", lambda: self.mark_days(i))
         menu.addAction("Show history…\tH", lambda: self.show_history(i))
+        scores = menu.addAction(
+            "Scores in the gradebook", lambda: self.scores_requested.emit(row.student.id, self.subject_id)
+        )
+        scores.setEnabled(bool(self.roster.list_subjects(row.student.class_id)))  # a gradebook is a subject's
         return menu
 
     def _edit_note(self, i: int) -> None:

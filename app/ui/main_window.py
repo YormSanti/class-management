@@ -91,6 +91,7 @@ class MainWindow(QMainWindow):
         self.attendance_view = AttendanceView(attendance, roster)
         self.attendance_view.class_selected.connect(self.select_class)
         self.attendance_view.navigate_requested.connect(self.show_page)
+        self.attendance_view.scores_requested.connect(self.show_student_scores)
         self.gradebook_view = GradebookView(grades, roster)
         self.gradebook_view.pass_mark = config.pass_mark
         dashboard.pass_mark = config.pass_mark
@@ -439,8 +440,10 @@ class MainWindow(QMainWindow):
         if assignment_id:
             self.gradebook_view.go_to_assignment(assignment_id)
 
-    def show_student_scores(self, student_id: int) -> None:
-        """Open the current subject's gradebook at `student_id`'s row."""
+    def show_student_scores(self, student_id: int, subject_id: int | None = None) -> None:
+        """Open the gradebook of `subject_id`, or of the current subject, at `student_id`'s row."""
+        if subject_id is not None and subject_id != self.subject_id:
+            self.select_subject(subject_id)
         self.show_page("Gradebook")
         self.gradebook_view.go_to_student(student_id)
 

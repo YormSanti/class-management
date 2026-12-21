@@ -2797,13 +2797,34 @@ def test_attendance_shift_f10_lists_what_can_be_done_for_the_selected_student(
     assert shown == [1, 2]
 
 
+def test_attendance_row_menu_shows_the_scores_in_the_gradebook_of_the_registers_subject(
+    window: MainWindow, roster: RosterService
+):
+    view = _attendance_page(window, roster)  # 7B, with Maths
+    class_id = window.class_id
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    window.select_class(class_id)
+    grades = window.gradebook_view.grades
+    for subject in roster.list_subjects(class_id):
+        grades.add_categories(subject.id, [("Tests", 100)])
+    window.select_subject(english)  # the gradebook shows English
+    window.show_page("Attendance")
+    view.register_combo.setCurrentIndex(view.register_combo.findText("Maths"))
+    {a.text(): a for a in view.row_menu(1).actions()}["Scores in the gradebook"].trigger()
+    assert window.stack.currentWidget() is window.gradebook_view
+    gradebook = window.gradebook_view
+    assert roster.get_subject(gradebook.subject_id).name == "Maths"
+    assert gradebook.table.item(gradebook.table.currentRow(), 0).text() == view.register.rows[1].student.full_name
+
+
 def test_attendance_row_menu(window: MainWindow, roster: RosterService):
     view = _attendance_page(window, roster)
     menu = view.row_menu(0)
     actions = {a.text().split("\t")[0]: a for a in menu.actions() if a.text()}
     assert list(actions) == [
-        "Present", "Late", "Absent", "Excused", "Clear the mark", "Write a note", "Mark several days…", "Show history…"
-    ]
+        "Present", "Late", "Absent", "Excused", "Clear the mark", "Write a note", "Mark several days…", "Show history…",
+        "Scores in the gradebook",
+    ]  # fmt: skip
     assert not actions["Clear the mark"].isEnabled() and not actions["Write a note"].isEnabled()
     actions["Absent"].trigger()
     assert _statuses(view) == ["absent", None]

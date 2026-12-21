@@ -54,7 +54,8 @@ Ctrl+F finds a student's row, Ctrl+C copies the month for a spreadsheet and Alt+
 Page Up / Page Down) change the month. Its **Export…** saves
 the month as CSV or as an Excel workbook, and **Export period…** each student's totals for
 any dates, e.g. a term, as CSV, an Excel workbook or a PDF. Right-clicking a student on the Day tab
-lists what can be done, as does Shift+F10 (or the menu key) for the selected student.
+lists what can be done, e.g. their scores in the gradebook of the register's subject, as does
+Shift+F10 (or the menu key) for the selected student.
 
 On the Gradebook page, type a score in a cell and press Enter to go to the next student
 (Shift+Enter goes back). Delete clears the selected scores, Ctrl+C / Ctrl+V copy scores to
