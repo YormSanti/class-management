@@ -298,7 +298,7 @@ def test_a_student_is_taken_out_of_their_seat(window: MainWindow, roster: Roster
 
     menu = view.seat_menu(0, 1)
     assert [a.text() for a in menu.actions() if a.text()] == [
-        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Attendance history…"
+        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Scores in the gradebook", "&Attendance history…"
     ]
     menu.actions()[0].trigger()
     assert view.picked == ids["Bob"]
@@ -564,3 +564,23 @@ def test_a_seated_students_menu_shows_their_attendance_history(window: MainWindo
     assert shown == [ids["Cy"]]
     assert window.stack.currentWidget() is window.attendance_view
     assert "&Attendance history…" not in [a.text() for a in view.seat_menu(0, 0).actions()]  # a free seat
+
+
+def test_a_seated_students_menu_shows_their_scores_in_the_gradebook(window: MainWindow, roster: RosterService):
+    from app.models import Subject
+
+    class_id, layout, ids = _seated_class(window, roster)
+    view = window.seating_view
+    view.seating.place(layout, ids["Cy"], 1, 2)
+    view.refresh()
+    actions = {a.text(): a for a in view.seat_menu(1, 2).actions()}
+    assert not actions["&Scores in the gradebook"].isEnabled()  # no subject yet
+    roster.save_subject(Subject(class_id=class_id, name="Maths"))
+    window.select_class(class_id)
+    window.gradebook_view.grades.add_categories(window.gradebook_view.subject_id, [("Tests", 100)])
+    window.show_page("Seating")
+    actions = {a.text(): a for a in view.seat_menu(1, 2).actions()}
+    actions["&Scores in the gradebook"].trigger()
+    assert window.stack.currentWidget() is window.gradebook_view
+    table = window.gradebook_view.table
+    assert table.item(table.currentRow(), 0).text() == "Cy Young"
