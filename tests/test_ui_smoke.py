@@ -3112,6 +3112,17 @@ def test_attendance_month_copies_as_a_table(window: MainWindow, roster: RosterSe
     assert lines[-1].split("\t")[1] == "Whole class"
 
 
+def test_attendance_month_ctrl_c_copies_the_month(window: MainWindow, roster: RosterService, qapp):
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    view = _attendance_page(window, roster)
+    month = view.month_view
+    qapp.clipboard().setText("")
+    keys = {x.key(): x for x in month.table.findChildren(QShortcut)}
+    keys[QKeySequence(QKeySequence.StandardKey.Copy)].activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert qapp.clipboard().text().startswith("Student #\tLast name\tFirst name\t")
+
+
 def test_attendance_month_keys_change_the_month(window: MainWindow, roster: RosterService, qapp):
     from datetime import date
 

@@ -159,7 +159,7 @@ class MonthView(QWidget):
         )
         self.export_period_button.clicked.connect(self.export_period)
         self.copy_button = QPushButton("Copy")
-        self.copy_button.setToolTip("Copy this month as a table, to paste into a spreadsheet")
+        self.copy_button.setToolTip("Copy this month as a table, to paste into a spreadsheet (Ctrl+C)")
         self.copy_button.clicked.connect(self.copy_table)
         self.pdf_button = QPushButton("Save PDF…")
         self.pdf_button.setToolTip("Save this month as a PDF to print or share")
@@ -213,6 +213,9 @@ class MonthView(QWidget):
             menu_key = QShortcut(QKeySequence(keys), self.table)
             menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
             menu_key.activated.connect(self._show_current_cell_menu)
+        copy = QShortcut(QKeySequence.StandardKey.Copy, self.table)
+        copy.setContext(Qt.ShortcutContext.WidgetShortcut)
+        copy.activated.connect(lambda: self.copy_button.isEnabled() and self.copy_table())
         for keys, months in (("PgUp", -1), ("PgDown", 1)):  # the month has no pages to scroll
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -433,7 +436,7 @@ class MonthView(QWidget):
             return None  # the totals
         menu.addAction("Show history…\tH", lambda: self.history_requested.emit(student_id))
         menu.addSeparator()
-        menu.addAction("Copy the month", self.copy_table)
+        menu.addAction("Copy the month\tCtrl+C", self.copy_table)
         return menu
 
     def _show_cell_menu(self, pos) -> None:
