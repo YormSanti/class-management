@@ -175,6 +175,17 @@ def test_needs_attention_uses_most_serious_reason(service, roster, conn, class_i
     assert items[0].reason == "3 absences in 30 days, the last 3 in a row"
 
 
+def test_needs_attention_names_the_lowest_subject_of_low_grades(service, roster, conn, class_id, maths):
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    maya = _student(roster, class_id, "Maya", "Okafor")
+    for subject, score in ((maths, 50), (english, 30)):
+        cat = _category(conn, subject, "Tests", 1)
+        _score(conn, _assignment(conn, subject, cat, "Test", 100, TODAY), maya, score)
+
+    [item] = service.summary(class_id, TODAY).attention
+    assert (item.kind, item.reason, item.subject_id) == ("grades", "Below 60% in 2 subjects", english)
+
+
 def test_needs_attention_points_out_a_run_of_absences(service, roster, conn, class_id):
     kim = _student(roster, class_id, "Kim", "Lee")
     other = _student(roster, class_id, "Other", "Student")
@@ -344,3 +355,18 @@ def test_summary_has_todays_daily_register(service, roster, conn, class_id, math
     attendance.mark(student, today, AttendanceStatus.ABSENT, maths)  # a subject's register doesn't count
     attendance.mark(student, date(2026, 11, 5), AttendanceStatus.ABSENT)
     assert service.summary(class_id, today).today_counts == {"late": 1}
+
+
+def test_recent_assignments_name_who_has_no_score(service, roster, conn, class_id, maths):
+    ada = _student(roster, class_id, "Ada", "Lovelace")
+    bob = _student(roster, class_id, "Bob", "Smith")
+    _student(roster, class_id, "Cy", "Adams")
+    gone = _student(roster, class_id, "Gone", "Away")
+    roster.deactivate_student(gone)
+    cat = _category(conn, maths, "Tests", 1)
+    test = _assignment(conn, maths, cat, "Test", 10, TODAY)
+    _score(conn, test, ada, 7)
+    _score(conn, test, bob, None)
+    [stats] = service.summary(class_id, TODAY).recent_assignments
+    assert stats.not_entered == ["Cy Adams"]  # not Gone, who is inactive
+    assert stats.exempt == ["Bob Smith"]

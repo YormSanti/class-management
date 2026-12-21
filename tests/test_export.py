@@ -246,6 +246,30 @@ def test_history_text_lists_the_days_not_present_oldest_first():
     )
 
 
+def test_history_html_lists_the_totals_each_month_and_the_days_not_present():
+    from app.models import AttendanceRecord
+    from app.services.attendance import StudentHistory
+    from app.services.export import history_html
+
+    student = Student(class_id=1, first_name="Ada", last_name="<Lovelace>")
+    records = [AttendanceRecord(1, date(2026, 11, 4), AttendanceStatus.LATE),
+               AttendanceRecord(1, date(2026, 11, 3), AttendanceStatus.ABSENT, "Flu & cold"),
+               AttendanceRecord(1, date(2026, 10, 30), AttendanceStatus.PRESENT)]  # fmt: skip
+    page = history_html(StudentHistory(student, records), "Daily (homeroom)", printed=date(2026, 11, 28))
+    assert "&lt;Lovelace&gt;</h2>" in page
+    assert "Daily (homeroom) register · printed 28 November 2026" in page
+    assert "1 present · 1 late · 1 absent · 0 excused · attendance 67%" in page
+    assert page.index("November 2026") < page.index("October 2026")  # newest month first
+    assert ">50%<" in page and ">100%<" in page  # November's rate, then October's
+    assert page.index("Tue 3 Nov 2026") < page.index("Wed 4 Nov 2026")  # days oldest first
+    assert "Flu &amp; cold" in page and "Fri 30 Oct" not in page  # present days aren't listed
+
+    nothing = history_html(StudentHistory(student, []), "Maths", printed=date(2026, 11, 28))
+    assert "No marks yet in this register." in nothing and "By month" not in nothing
+    present = history_html(StudentHistory(student, records[2:]), "Maths", printed=date(2026, 11, 28))
+    assert "Present every marked day." in present
+
+
 def test_attendance_period_html():
     from app.services.attendance import PeriodRow, PeriodSummary
     from app.services.export import attendance_period_html
@@ -300,6 +324,42 @@ def test_gradebook_csv_has_scores_category_percents_and_averages(conn, roster, t
         "S1,Lovelace,Ada,7.5,ex,75.0,75.0,C",
         ",Smith,Bob,,,,,",
     ]
+
+
+def test_gradebook_html_lists_scores_averages_and_shades_missing_work(conn, roster):
+    from datetime import date
+
+    from app.models import Assignment, Category, SchoolClass, Student, Subject
+    from app.repositories.gradebook_repo import GradebookRepository
+    from app.repositories.student_repo import StudentRepository
+    from app.repositories.subject_repo import SubjectRepository
+    from app.services.export import gradebook_html
+    from app.services.gradebook import GradebookService
+
+    grades = GradebookService(GradebookRepository(conn), StudentRepository(conn), SubjectRepository(conn))
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    ada = roster.save_student(Student(class_id, "Ada", "Lovelace")).id
+    bob = roster.save_student(Student(class_id, "Bob", "<Smith>")).id
+    roster.save_student(Student(class_id, "Cy", "Young"))
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    tests = grades.save_category(Category(maths, "Tests", 100)).id
+    t1 = grades.save_assignment(Assignment(maths, tests, "Test <1>", 10, date(2026, 11, 2))).id
+    t2 = grades.save_assignment(Assignment(maths, tests, "Test 2", 20)).id
+    grades.enter_scores([(t1, ada, "9"), (t2, ada, "ex"), (t1, bob, "4.5")])
+    sheet = grades.sheet(maths)
+    page = gradebook_html(sheet, "Maths · 7B", 60, printed=date(2026, 11, 28))
+    assert "<h2" in page and "Maths · 7B" in page
+    assert "Test &lt;1&gt;<br>/ 10" in page and "&lt;Smith&gt;" in page
+    assert "3 students · 2 assignments · 1 under the pass mark of 60%, in red · 1 missing, shaded" in page
+    assert "printed 28 November 2026" in page
+    assert ">9<" in page and ">ex<" in page and ">4.5<" in page
+    assert ">90%<" in page and ">45%<" in page and ">68%<" in page  # Ada, Bob and the class (90 + 45) / 2
+    assert page.count("#b00020") == 2  # Bob's average and grade
+    assert page.count("#fde9c8") == 1  # Cy has nothing for Test 1, due before the 28th
+    assert "Class average" in page
+    by_average = sorted(sheet.students, key=lambda s: -(sheet.average(s.id) or -1))
+    reordered = gradebook_html(sheet, "Maths · 7B", 60, by_average[::-1], printed=date(2026, 11, 28))
+    assert reordered.index("Young") < reordered.index("Smith") < reordered.index("Lovelace")
 
 
 def test_gradebook_xlsx_has_the_columns_of_the_csv_with_names_kept_in_view(conn, roster, tmp_path):
@@ -430,3 +490,20 @@ def test_seating_tsv_lays_the_names_out_as_the_room_is_shown():
     plan = SeatingPlan(SeatLayout(1, "Tests", 2, 3, id=1), [ada, bob], {(0, 0): 1, (1, 2): 2})
     assert seating_tsv(plan) == "\t\t'=Bob Smith\nAda Lovelace\t\t\nFront of the room\n"
     assert seating_tsv(plan, students_view=True) == "Front of the room\n\t\tAda Lovelace\n'=Bob Smith\t\t\n"
+
+
+def test_roster_html_numbers_the_students_and_greys_inactive_ones():
+    from datetime import date
+
+    from app.models import Student
+    from app.services.export import roster_html
+
+    ada = Student(1, "Ada", "Lovelace", "S1", notes="Glasses", id=1)
+    bob = Student(1, "Bob", "<Smith>", active=False, id=2)
+    page = roster_html([ada, bob], "Class list · 7B", printed=date(2026, 11, 28))
+    assert "<h2" in page and "Class list · 7B" in page
+    assert "2 students · 1 inactive, in grey · printed 28 November 2026" in page
+    assert "Student #</th>" in page and ">S1<" in page and ">Glasses<" in page and "&lt;Smith&gt;" in page
+    assert page.index(">1<") < page.index("Lovelace") < page.index(">2<") < page.index("Smith")
+    assert page.count('<tr style="color: #777;">') == 1
+    assert "Student #" not in roster_html([bob], "Class list · 7B")  # nobody has a number

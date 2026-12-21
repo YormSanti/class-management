@@ -226,6 +226,7 @@ def test_sheet_lists_active_students_with_their_averages(
     assert sheet.average(ada) == pytest.approx(80)
     assert sheet.category_percents(bob) == {tests_id: pytest.approx(60)}
     assert sheet.entered(t1) == 2 and sheet.entered(t2) == 1
+    assert sheet.not_entered(t1) == [] and [s.first_name for s in sheet.not_entered(t2)] == ["Bob"]  # Ada is exempt
     assert sheet.assignment_average(t1) == pytest.approx(70)  # the inactive student is left out
     assert sheet.assignment_average(t2) is None
     assert sheet.class_average() == pytest.approx(70)

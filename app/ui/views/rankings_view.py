@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -23,9 +24,9 @@ from app.services.dashboard import letter_grade
 from app.services.export import ranking_html, ranking_tsv, write_ranking_csv, write_ranking_xlsx
 from app.services.gradebook import PASS_MARK, format_number
 from app.services.rankings import Ranking, RankingService
-from app.services.roster import RosterService, matches
+from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 COLUMNS = ("Place", "Student", "Average", "Grade")
 OVERALL = -1  # the "All subjects" choice of Rank by
@@ -58,6 +59,8 @@ class RankingsView(QWidget):
     navigate_requested = Signal(str)  # a page name, e.g. "Gradebook"
     subject_selected = Signal(int)  # picked under Rank by: make it the current subject
     student_requested = Signal(int)  # a student to show in the current subject's gradebook
+    history_requested = Signal(int)  # a student whose attendance history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, rankings: RankingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -91,6 +94,7 @@ class RankingsView(QWidget):
         self.pdf_button = QPushButton("Save PD&F…")
         self.pdf_button.setToolTip("Save the ranking as a PDF to print")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
         header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
 
         self.summary = style.label("", 0.95, muted=True)
@@ -143,6 +147,12 @@ class RankingsView(QWidget):
         layout.addWidget(self.pages, stretch=1)
         self.setStyleSheet(style.card_stylesheet(self))
         self.table.cellActivated.connect(self._open_student)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_menu)
         copy = QShortcut(QKeySequence.StandardKey.Copy, self)
         copy.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         copy.activated.connect(self.copy_ranking)
@@ -169,10 +179,52 @@ class RankingsView(QWidget):
         if 0 <= row < len(students):
             self.student_requested.emit(students[row].id)
 
+    def student_menu(self, row: int) -> QMenu | None:
+        """What can be done for the student of `row`, for a right-click on them."""
+        if self.ranking is None:
+            return None
+        students = [r.student for r in self.ranking.ranked] + self.ranking.unranked
+        if not 0 <= row < len(students):
+            return None
+        student = students[row]
+        menu = QMenu(self)
+        menu.addAction("Scores in the gradebook\tEnter", lambda: self.student_requested.emit(student.id))
+        menu.addAction("Attendance history…", lambda: self.history_requested.emit(student.id))
+        menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(student.id))
+        menu.addSeparator()
+        menu.addAction("Copy the ranking\tCtrl+C", self.copy_ranking)
+        under = menu.addAction("Copy the names under the pass mark", self.copy_under_pass_mark)
+        under.setEnabled(bool(self._under_pass_mark()))
+        return menu
+
+    def _show_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if index.isValid() and (menu := self.student_menu(index.row())):
+            self.table.selectRow(index.row())
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()
+
+    def _show_current_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._show_menu(self.table.visualRect(index).center())
+
     def copy_ranking(self) -> None:
         """Copy the whole ranking, to paste into a spreadsheet."""
         if self.ranking is not None and self.ranking.ranked:
             QApplication.clipboard().setText(ranking_tsv(self.ranking, self.overall))
+
+    def _under_pass_mark(self) -> list:
+        return [r for r in self.ranking.ranked if r.average < self.pass_mark] if self.ranking else []
+
+    def copy_under_pass_mark(self) -> None:
+        """Copy the names and averages of the students under the pass mark, one a line,
+        e.g. for a list of who needs support."""
+        if failing := self._under_pass_mark():
+            QApplication.clipboard().setText(
+                "\n".join(f"{r.student.full_name}\t{average_text(r.average)}" for r in failing)
+            )
 
     # --- page protocol ---------------------------------------------------------
 
@@ -325,6 +377,7 @@ class RankingsView(QWidget):
                 for col in (2, 3):
                     table.item(row, col).setForeground(style.color(self, "danger"))
             table.item(row, 2).setToolTip("\n".join(tips))
+            table.item(row, 1).setToolTip(student_tip(ranked.student))
             if ranked.shared:
                 others = [r.student.full_name for r in ranking.ranked if r.place == ranked.place and r is not ranked]
                 table.item(row, 0).setToolTip("Shared with " + ", ".join(others))
@@ -334,6 +387,7 @@ class RankingsView(QWidget):
             for col in range(len(COLUMNS)):
                 table.item(row, col).setForeground(muted)
                 table.item(row, col).setToolTip("Nothing scored yet")
+            table.item(row, 1).setToolTip(student_tip(student) + "\nNothing scored yet")
         self.summary.setText(
             self._summary_text() + " · Double-click a student to see their scores · Ctrl+C copies the ranking"
         )

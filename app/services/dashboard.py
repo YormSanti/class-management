@@ -40,6 +40,7 @@ class AttentionItem:
     student: Student
     kind: str  # "absent", "grades", "missing" or "late"
     reason: str
+    subject_id: int | None = None  # for "grades", the subject with the lowest average
 
 
 @dataclass
@@ -192,12 +193,12 @@ class DashboardService:
 
         names = {s.id: s.full_name for s in self.students.list_for_class(class_id)} if subjects else {}
         subject_summaries = []
-        low_subjects: dict[int, list[tuple[str, float]]] = {}  # student id -> failing subjects
+        low_subjects: dict[int, list[tuple[str, float, int]]] = {}  # student id -> failing subjects, with ids
         for subject in subjects:
             scores = {sid: pct for (sid, sub_id), pct in by_subject.items() if sub_id == subject.id}
             low = {sid: pct for sid, pct in scores.items() if pct < self.pass_mark}
             for sid, pct in low.items():
-                low_subjects.setdefault(sid, []).append((subject.name, pct))
+                low_subjects.setdefault(sid, []).append((subject.name, pct, subject.id))
             subject_summaries.append(
                 SubjectSummary(
                     subject=subject,
@@ -244,7 +245,7 @@ class DashboardService:
         self,
         class_id: int,
         today: date,
-        low_subjects: dict[int, list[tuple[str, float]]],
+        low_subjects: dict[int, list[tuple[str, float, int]]],
         missing: dict[int, int],
     ) -> list[AttentionItem]:
         """One item per student, using the most serious reason. Most serious first."""
@@ -279,9 +280,10 @@ class DashboardService:
                 ("late", counts.get(LATE, 0) >= LATE_LIMIT,
                  f"Late {counts.get(LATE, 0)} times {window}"),
             ]  # fmt: skip
+            lowest = min(low, key=lambda x: x[1])[2] if low else None
             for priority, (kind, hit, reason) in enumerate(checks):
                 if hit:
-                    items.append((priority, AttentionItem(student, kind, reason)))
+                    items.append((priority, AttentionItem(student, kind, reason, lowest if kind == "grades" else None)))
                     break
         # list_for_class is already sorted by name, and sort() is stable.
         items.sort(key=lambda item: item[0])

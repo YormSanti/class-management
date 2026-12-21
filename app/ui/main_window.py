@@ -33,6 +33,7 @@ from app.services.seating import SeatingService
 from app.ui.dialogs.class_dialog import ClassDialog
 from app.ui.dialogs.new_year_dialog import NewYearDialog
 from app.ui.dialogs.shortcuts_dialog import ShortcutsDialog
+from app.ui.dialogs.student_dialog import StudentDialog
 from app.ui.dialogs.subject_dialog import SubjectDialog
 from app.ui.files import ask_save_path
 from app.ui.views.attendance_view import AttendanceView
@@ -77,7 +78,7 @@ class MainWindow(QMainWindow):
         self.settings = settings
         self.class_id: int | None = None
         self.subject_id: int | None = None
-        self._last_subject: dict[int, int] = {}  # class id -> subject picked in it this session
+        self._last_subject: dict[int, int] = self._saved_subjects()  # class id -> subject picked in it last
         self.resize(1100, 700)
 
         # --- pages ---
@@ -87,14 +88,20 @@ class MainWindow(QMainWindow):
         self.dashboard_view.manage_subjects_requested.connect(self.show_subjects)
         self.dashboard_view.day_requested.connect(self.show_attendance_day)
         self.dashboard_view.history_requested.connect(self.show_attendance_history)
+        self.dashboard_view.scores_requested.connect(lambda sid, sub: self.show_student_scores(sid, sub or None))
         self.dashboard_view.gradebook_requested.connect(self.show_gradebook)
         self.attendance_view = AttendanceView(attendance, roster)
         self.attendance_view.class_selected.connect(self.select_class)
         self.attendance_view.navigate_requested.connect(self.show_page)
+        self.attendance_view.scores_requested.connect(self.show_student_scores)
+        self.attendance_view.edit_student_requested.connect(self.edit_student)
         self.gradebook_view = GradebookView(grades, roster)
         self.gradebook_view.pass_mark = config.pass_mark
         dashboard.pass_mark = config.pass_mark
         self.gradebook_view.manage_subjects_requested.connect(self.show_subjects)
+        self.gradebook_view.subject_selected.connect(self.select_subject)
+        self.gradebook_view.history_requested.connect(self.show_attendance_history)
+        self.gradebook_view.edit_student_requested.connect(self.edit_student)
         self.rankings_view = RankingsView(RankingService(grades), roster)
         self.rankings_view.rankings.method = config.ranking_method
         self.rankings_view.pass_mark = config.pass_mark
@@ -102,11 +109,22 @@ class MainWindow(QMainWindow):
         self.rankings_view.navigate_requested.connect(self.show_page)
         self.rankings_view.subject_selected.connect(self.select_subject)
         self.rankings_view.student_requested.connect(self.show_student_scores)
+        self.rankings_view.history_requested.connect(self.show_attendance_history)
+        self.rankings_view.edit_student_requested.connect(self.edit_student)
         if seating is None:
             conn = roster.classes.conn
             seating = SeatingService(SeatingRepository(conn), StudentRepository(conn), ClassRepository(conn))
         self.seating_view = SeatingView(seating, roster)
-        self.settings_view = SettingsView(config, save_config, restore_backup, describe_data=roster.describe_data)
+        self.seating_view.history_requested.connect(self.show_attendance_history)
+        self.seating_view.scores_requested.connect(self.show_student_scores)
+        self.seating_view.edit_student_requested.connect(self.edit_student)
+        self.settings_view = SettingsView(
+            config,
+            save_config,
+            restore_backup,
+            describe_data=roster.describe_data,
+            last_backup=self._last_backup if settings is not None else None,
+        )
         self.settings_view.restored.connect(self._data_replaced)
         self.settings_view.close_requested.connect(self.close)
         self.settings_view.back_up_requested.connect(self.back_up_now)
@@ -114,6 +132,7 @@ class MainWindow(QMainWindow):
         self.classes_view = ClassesView(roster)
         self.classes_view.roster_view.create_class_requested.connect(lambda: self.new_class())
         self.classes_view.roster_view.history_requested.connect(self.show_attendance_history)
+        self.classes_view.roster_view.scores_requested.connect(self.show_student_scores)
         self.classes_view.roster_view.class_requested.connect(self.select_class)
         self.classes_view.class_selected.connect(self.select_class)
         self.classes_view.subject_selected.connect(self.select_subject)
@@ -233,6 +252,8 @@ class MainWindow(QMainWindow):
         previous_class.setShortcut(QKeySequence("Ctrl+Shift+PgUp"))
         next_class = view_menu.addAction("&Next class", lambda: self.step_class(1))
         next_class.setShortcut(QKeySequence("Ctrl+Shift+PgDown"))
+        go_to_class = view_menu.addAction("&Go to class…", self.go_to_class)
+        go_to_class.setShortcut(QKeySequence("Ctrl+G"))
 
         help_menu = self.menuBar().addMenu("&Help")
         shortcuts = help_menu.addAction("&Keyboard shortcuts", self.show_shortcuts)
@@ -262,6 +283,15 @@ class MainWindow(QMainWindow):
             self.settings.setValue("backup/folder", str(dest.parent))  # e.g. the USB stick, next time
             self.settings.setValue("backup/last", datetime.now().isoformat(timespec="seconds"))
         self.statusBar().showMessage(f"Backup saved to {dest}", 10_000)
+        self.settings_view.refresh()
+
+    def _last_backup(self) -> tuple[datetime, str] | None:
+        """When Back up now last saved a copy and to which folder; None if it never did."""
+        try:
+            when = datetime.fromisoformat(str(self.settings.value("backup/last", "")))
+        except ValueError:
+            return None
+        return when, str(self.settings.value("backup/folder", ""))
 
     def _remind_to_back_up(self, now: datetime | None = None) -> None:
         """Suggest Back up now in the status bar if no copy was saved elsewhere lately."""
@@ -338,10 +368,23 @@ class MainWindow(QMainWindow):
         except (TypeError, ValueError):
             return None
 
+    def _saved_subjects(self) -> dict[int, int]:
+        """The subject last picked in each class, saved as e.g. "3:7 4:9" (class id:subject id)."""
+        saved = str(self.settings.value("session/class_subjects", "")) if self.settings is not None else ""
+        classes = {c.id for c in self.roster.list_classes()}  # forget the classes deleted since
+        picked = {}
+        for pair in saved.split():
+            class_id, _, subject_id = pair.partition(":")
+            if class_id.isdigit() and subject_id.isdigit() and int(class_id) in classes:
+                picked[int(class_id)] = int(subject_id)
+        return picked
+
     def _save_selection(self) -> None:
         if self.settings is not None:
             self.settings.setValue("session/class_id", "" if self.class_id is None else self.class_id)
             self.settings.setValue("session/subject_id", "" if self.subject_id is None else self.subject_id)
+            pairs = " ".join(f"{c}:{x}" for c, x in self._last_subject.items())
+            self.settings.setValue("session/class_subjects", pairs)
 
     def closeEvent(self, event) -> None:
         if self.settings is not None:
@@ -403,10 +446,33 @@ class MainWindow(QMainWindow):
         if assignment_id:
             self.gradebook_view.go_to_assignment(assignment_id)
 
-    def show_student_scores(self, student_id: int) -> None:
-        """Open the current subject's gradebook at `student_id`'s row."""
+    def show_student_scores(self, student_id: int, subject_id: int | None = None) -> None:
+        """Open the gradebook of `subject_id`, or of the current subject, at `student_id`'s row."""
+        if subject_id is not None and subject_id != self.subject_id:
+            self.select_subject(subject_id)
         self.show_page("Gradebook")
         self.gradebook_view.go_to_student(student_id)
+
+    def edit_student(self, student_id: int) -> None:
+        """Edit a student of the current class, e.g. their notes, over the page shown."""
+        if self.class_id is None:
+            return
+        students = self.roster.list_students(self.class_id, include_inactive=True)
+        student = next((s for s in students if s.id == student_id), None)
+        if student is None:
+            return
+        dialog = StudentDialog(
+            self.roster.save_student,
+            student.class_id,
+            student,
+            parent=self,
+            same_name=self.roster.same_name_students,
+            suggest_no=lambda: self.roster.suggest_student_no(student.class_id),
+        )
+        if dialog.exec():
+            self.classes_view.roster_view.refresh()
+            if refresh := getattr(self.stack.currentWidget(), "refresh", None):
+                refresh()  # the other pages read the students again when shown
 
     def show_subjects(self) -> None:
         """Open Manage classes on the Subjects tab of the current class."""
@@ -454,6 +520,22 @@ class MainWindow(QMainWindow):
         chosen = classes[(ids.index(current.id) + step) % len(ids)]
         self.select_class(chosen.id)
         self.statusBar().showMessage(f"Class: {chosen.display_name}", 4000)
+
+    def go_to_class(self) -> None:
+        """Ask which class to switch to, from every school year, newest first; the page shown stays."""
+        order = {term: i for i, term in enumerate(self.roster.list_terms())}
+        classes = sorted(self.roster.list_classes(), key=lambda c: order.get(c.term, len(order)))
+        if not classes:
+            self.statusBar().showMessage("There is no class yet: create one in Manage classes", 4000)
+            return
+        names = [c.display_name for c in classes]
+        ids = [c.id for c in classes]
+        current = ids.index(self.class_id) if self.class_id in ids else 0
+        name, ok = QInputDialog.getItem(self, "Go to class", "Class:", names, current, False)
+        if ok:
+            chosen = classes[names.index(name)]
+            self.select_class(chosen.id)
+            self.statusBar().showMessage(f"Class: {chosen.display_name}", 4000)
 
     def new_class(self, term: str | None = None) -> None:
         """Ask for a new class, suggesting `term` (default: the newest school year)."""

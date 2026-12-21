@@ -291,6 +291,36 @@ def test_roster_export_writes_an_excel_workbook_if_chosen(
     ]
 
 
+def test_class_list_save_pdf_saves_the_students_shown(
+    window: MainWindow, roster: RosterService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from app.ui.views import roster_view
+
+    class_id = roster.save_class(SchoolClass(name="7B", term="2026")).id
+    view = window.classes_view.roster_view
+    window.select_class(class_id)
+    assert not view.pdf_button.isEnabled()  # nobody to list
+    for first, last in (("Grace", "Hopper"), ("Ada", "Lovelace")):
+        roster.save_student(Student(class_id=class_id, first_name=first, last_name=last))
+    view.refresh()
+    assert view.pdf_button.isEnabled()
+    target = tmp_path / "list.pdf"
+    asked, infos, pages = [], [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    real_html = roster_view.roster_html
+    monkeypatch.setattr(roster_view, "roster_html", lambda *a: pages.append(a) or real_html(*a))
+    view.pdf_button.click()
+    assert Path(asked[0]).name == "7B (2026) students.pdf"
+    assert target.read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the list of 2 students to")
+    students, title = pages[0]
+    assert [s.last_name for s in students] == ["Hopper", "Lovelace"]  # by last name, as shown
+    assert title == "Class list · 7B (2026)"
+
+
 def test_roster_export_follows_the_table_order(
     window: MainWindow, roster: RosterService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -601,6 +631,36 @@ def test_class_and_subject_are_remembered(
     roster.delete_class(class_id)  # a deleted class falls back to the first one
     third = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
     assert roster.get_class(third.class_id).name == "7A"
+    third.close()
+
+
+def test_the_subject_picked_in_each_class_is_remembered(
+    qapp: QApplication, conn: sqlite3.Connection, roster: RosterService, tmp_path: Path
+):
+    from PySide6.QtCore import QSettings
+
+    dashboard = DashboardService(DashboardRepository(conn), StudentRepository(conn), SubjectRepository(conn))
+    settings = QSettings(str(tmp_path / "window.ini"), QSettings.Format.IniFormat)
+    a = roster.save_class(SchoolClass(name="7A", term="2026-2027"), "Art").id
+    b = roster.save_class(SchoolClass(name="7B", term="2026-2027"), "Art").id
+    science_a = roster.save_subject(Subject(class_id=a, name="Science")).id
+    science_b = roster.save_subject(Subject(class_id=b, name="Science")).id
+
+    first = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    first.select_class(a)
+    first.select_subject(science_a)
+    first.select_class(b)
+    first.select_subject(science_b)
+    first.close()
+
+    second = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    second.select_class(a)
+    assert second.subject_id == science_a  # not Art, the first subject
+    second.close()
+
+    settings.setValue("session/class_subjects", f"junk {a}:x 999:1 {b}:{science_b}")
+    third = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    assert third._last_subject == {b: science_b, a: science_a}  # 7A: picked again at start, as last session
     third.close()
 
 
@@ -1398,8 +1458,52 @@ def test_right_click_menu_of_a_student_in_the_class_list(
     view._select(ada.id)
     menu = view.student_menu()
     actions = {a.text().split("\t")[0]: a for a in menu.actions() if a.text()}
-    assert list(actions) == ["Edit…", "Attendance history…", "Deactivate…", "Move to class…", "Delete…", "Copy the list"]
+    assert list(actions) == [
+        "Edit…", "Attendance history…", "Scores in the gradebook", "Deactivate…", "Move to class…", "Delete…",
+        "Copy the list",
+    ]  # fmt: skip
     assert not actions["Delete…"].isEnabled()  # attendance is recorded
+    assert not actions["Scores in the gradebook"].isEnabled()  # no subject yet
+
+
+def test_shift_f10_lists_what_can_be_done_for_the_selected_student_in_the_class_list(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    grace = roster.save_student(Student(class_id=class_id, first_name="Grace", last_name="Hopper"))
+    window.select_class(class_id)
+    view = window.classes_view.roster_view
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "student_menu", lambda: shown.append(view._selected_student().id))  # no menu
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # nobody selected: nothing to list
+    view._select(grace.id)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == [grace.id, grace.id]
+
+
+def test_scores_in_the_gradebook_opens_the_students_row(window: MainWindow, roster: RosterService):
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    grace = roster.save_student(Student(class_id=class_id, first_name="Grace", last_name="Hopper"))
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    window.select_class(class_id)
+    window.gradebook_view.grades.add_categories(maths, [("Tests", 100)])
+    window.show_page("Manage classes")
+    view = window.classes_view.roster_view
+    view._select(grace.id)
+    actions = {a.text(): a for a in view.student_menu().actions()}
+    assert actions["Scores in the gradebook"].isEnabled()
+    actions["Scores in the gradebook"].trigger()
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook
+    assert gradebook.student_at(gradebook.table.currentRow()) == grace.id
 
 
 def test_the_next_student_is_selected_after_one_leaves_the_list(
@@ -1561,6 +1665,28 @@ def test_right_click_menu_of_a_subject(window: MainWindow, roster: RosterService
     window.select_subject(roster.save_subject(Subject(class_id=class_id, name="Maths")).id)
     actions = {a.text().split("\t")[0]: a for a in view.subject_menu().actions() if a.text()}
     assert actions["Edit…"].isEnabled() and actions["Delete…"].isEnabled()
+
+
+def test_shift_f10_lists_what_can_be_done_with_the_selected_class_or_subject(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_class(SchoolClass(name="8A"))
+    window.select_class(class_id)
+    view = window.classes_view
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "class_menu", lambda: shown.append(view.class_table.currentRow()))  # no menu
+    monkeypatch.setattr(view, "subject_menu", lambda: shown.append("subjects"))
+    class_keys = {x.key().toString(): x for x in view.class_table.findChildren(QShortcut)}
+    subject_keys = {x.key().toString(): x for x in view.subject_table.findChildren(QShortcut)}
+    view.class_table.setCurrentCell(1, 0)
+    class_keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    subject_keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()  # no subject yet: Add subject…
+    assert shown == [1, "subjects"]
 
 
 def test_class_table_names_inactive_students_in_a_tooltip(window: MainWindow, roster: RosterService):
@@ -1811,6 +1937,38 @@ def test_back_up_now_remembers_the_folder(
     assert Path(asked[1]).parent == usb
 
 
+def test_settings_page_says_when_a_copy_was_last_saved_elsewhere(
+    qapp: QApplication, conn: sqlite3.Connection, roster: RosterService, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from datetime import datetime
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFileDialog
+
+    from app.ui.views.settings_view import last_backup_text
+
+    dashboard = DashboardService(DashboardRepository(conn), StudentRepository(conn), SubjectRepository(conn))
+    settings = QSettings(str(tmp_path / "window.ini"), QSettings.Format.IniFormat)
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(usb / "copy"), ""))
+    window = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path), settings)
+    label = window.settings_view.last_backup_label
+    assert label.text() == "No copy saved elsewhere yet: Back up now saves one, e.g. on a USB stick."
+    window.back_up_now()
+    assert label.text().startswith("Last copy saved elsewhere: ")
+    assert label.text().endswith(f", in {usb}")
+    window.close()
+
+    assert last_backup_text((datetime(2026, 12, 11, 14, 5), "E:\\")) == (
+        "Last copy saved elsewhere: Friday 11 December 2026, 14:05, in E:\\"
+    )
+    nothing_kept = MainWindow(roster, dashboard, _attendance(conn), _grades(conn), AppConfig(data_dir=tmp_path))
+    assert nothing_kept.settings_view.last_backup_label.isHidden()  # no settings to remember it in
+    nothing_kept.close()
+
+
 def test_attendance_month_tooltip_shows_the_note(window: MainWindow, roster: RosterService):
     from datetime import date
 
@@ -2028,17 +2186,66 @@ def test_clicking_a_student_who_needs_attention_shows_their_history(
     monkeypatch.setattr(AttendanceHistoryDialog, "exec", lambda dialog: shown.append(dialog) or 0)
     window.select_class(class_id)
     window.show_page("Dashboard")
-    (row,) = window.dashboard_view.findChildren(ClickableRow)
+    (row,) = [x for x in window.dashboard_view.findChildren(ClickableRow) if x.objectName() == "AttentionRow"]
     QTest.mouseClick(row, Qt.MouseButton.LeftButton)
     assert window.stack.currentWidget() is window.attendance_view
     assert shown and shown[0].windowTitle() == "Attendance · Ada Lovelace"
+
+
+def test_clicking_a_student_with_low_grades_shows_their_scores_in_that_subject(
+    window: MainWindow, roster: RosterService
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from app.models import Assignment
+    from app.ui.views.dashboard_view import ClickableRow
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    bob = roster.save_student(Student(class_id=class_id, first_name="Bob", last_name="Smith")).id
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    grades = window.gradebook_view.grades
+    for subject in (maths, english):
+        [tests] = grades.add_categories(subject, [("Tests", 100)])
+        test = grades.save_assignment(Assignment(subject, tests.id, "Test 1", 10)).id
+        grades.enter_score(test, bob, "3" if subject == english else "9")
+    window.select_class(class_id)
+    window.select_subject(maths)
+    window.show_page("Dashboard")
+    (row,) = [x for x in window.dashboard_view.findChildren(ClickableRow) if x.objectName() == "AttentionRow"]
+    assert row.toolTip() == "Click to see Bob's scores in the gradebook"
+    QTest.mouseClick(row, Qt.MouseButton.LeftButton)
+    gradebook = window.gradebook_view
+    assert window.stack.currentWidget() is gradebook and gradebook.subject_id == english
+    assert gradebook.student_at(gradebook.table.currentRow()) == bob
 
 
 def test_dashboard_numbers_explain_themselves(window: MainWindow):
     from app.ui.views.dashboard_view import KPI_HELP
 
     for name, (value, sub) in window.dashboard_view.kpis.items():
-        assert value.toolTip() == sub.toolTip() == KPI_HELP[name]
+        assert value.toolTip() == sub.toolTip()
+        assert value.toolTip().startswith(KPI_HELP[name] + "\nClick to open ")
+
+
+def test_clicking_a_key_number_opens_its_page(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window.select_class(roster.save_class(SchoolClass(name="7B")).id)
+    view = window.dashboard_view
+    for name, page in (
+        ("Active students", window.classes_view),
+        ("Attendance this week", window.attendance_view),
+        ("Class average", window.rankings_view),
+        ("Missing work", window.gradebook_view),
+    ):
+        window.show_page("Dashboard")
+        cell = view.kpi_cells[name]
+        QTest.mouseClick(cell, Qt.MouseButton.LeftButton, pos=QPoint(5, 5))
+        assert window.stack.currentWidget() is page, name
 
 
 def test_dashboard_links_to_todays_register_until_it_is_taken(window: MainWindow, roster: RosterService, monkeypatch):
@@ -2155,6 +2362,25 @@ def test_help_menu_lists_the_keyboard_shortcuts(window: MainWindow, monkeypatch:
     table = shown[0].table
     assert table.rowCount() == len(SHORTCUTS)
     assert any(table.item(r, 1).text() == "Ctrl+Shift+B" for r in range(table.rowCount()))
+
+
+def test_keyboard_shortcuts_can_be_found_by_what_they_do(qapp: QApplication):
+    from app.ui.dialogs.shortcuts_dialog import SHORTCUTS, ShortcutsDialog
+
+    dialog = ShortcutsDialog()
+    table = dialog.table
+    shown = lambda: [table.item(r, 1).text() for r in range(table.rowCount()) if not table.isRowHidden(r)]  # noqa: E731
+    dialog.search.setText("seating undo")
+    assert shown() == ["Ctrl+Z", "Ctrl+Y"]  # undo, and redo what was undone
+    dialog.search.setText("CTRL+SHIFT+B")
+    assert shown() == ["Ctrl+Shift+B"]
+    assert dialog.none_found.isHidden()
+    dialog.search.setText("teleport")
+    assert shown() == []
+    assert not dialog.none_found.isHidden() and "teleport" in dialog.none_found.text()
+    dialog.search.clear()
+    assert len(shown()) == len(SHORTCUTS)
+    assert dialog.none_found.isHidden()
 
 
 def test_f5_reloads_the_page_shown(window: MainWindow, roster: RosterService):
@@ -2310,6 +2536,32 @@ def test_history_dialog_exports_the_students_marks(
     assert (tmp_path / "ada.csv").read_text(encoding="utf-8-sig").splitlines()[1:] == [
         "2026-11-02,Monday,Absent,", "2026-11-03,Tuesday,Present,"
     ]
+
+
+def test_history_dialog_saves_a_pdf_to_print(
+    qapp: QApplication, roster: RosterService, conn: sqlite3.Connection, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from datetime import date
+
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    ada = roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace")).id
+    service = _attendance(conn)
+    assert not AttendanceHistoryDialog(service.student_history(ada), "Daily (homeroom)").pdf_button.isEnabled()
+    service.mark(ada, date(2026, 11, 2), "absent")
+    dialog = AttendanceHistoryDialog(service.student_history(ada), "Daily (homeroom)")
+    assert dialog.pdf_button.isEnabled()
+    asked, infos = [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(tmp_path / "ada"), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    dialog.pdf_button.click()
+    assert Path(asked[0]).name == "Ada Lovelace attendance Daily (homeroom).pdf"
+    assert (tmp_path / "ada.pdf").read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the attendance of Ada Lovelace to")
 
 
 def test_attendance_copies_the_days_absences(
@@ -2555,13 +2807,78 @@ def test_attendance_u_goes_to_the_next_student_not_marked(window: MainWindow, ro
     assert view.table.currentRow() == 0  # round to the top: Hopper
 
 
+def test_attendance_shift_f10_lists_what_can_be_done_for_the_selected_student(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    view = _attendance_page(window, roster, ("Ada Lovelace", "Grace Hopper", "Alan Turing"))
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "row_menu", lambda i: shown.append(i))  # no menu to open
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    view.table.setCurrentCell(1, 0)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(2, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    view.table.setRowHidden(2, True)  # as when the find box doesn't match them
+    keys["Shift+F10"].activated.emit()
+    assert shown == [1, 2]
+
+
+def test_attendance_row_menu_shows_the_scores_in_the_gradebook_of_the_registers_subject(
+    window: MainWindow, roster: RosterService
+):
+    view = _attendance_page(window, roster)  # 7B, with Maths
+    class_id = window.class_id
+    english = roster.save_subject(Subject(class_id=class_id, name="English")).id
+    window.select_class(class_id)
+    grades = window.gradebook_view.grades
+    for subject in roster.list_subjects(class_id):
+        grades.add_categories(subject.id, [("Tests", 100)])
+    window.select_subject(english)  # the gradebook shows English
+    window.show_page("Attendance")
+    view.register_combo.setCurrentIndex(view.register_combo.findText("Maths"))
+    {a.text(): a for a in view.row_menu(1).actions()}["Scores in the gradebook"].trigger()
+    assert window.stack.currentWidget() is window.gradebook_view
+    gradebook = window.gradebook_view
+    assert roster.get_subject(gradebook.subject_id).name == "Maths"
+    assert gradebook.table.item(gradebook.table.currentRow(), 0).text() == view.register.rows[1].student.full_name
+
+
+def test_attendance_menus_edit_the_student_eg_their_notes(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from app.ui import main_window
+
+    class FakeDialog:
+        def __init__(self, save, _class_id, student, **_kwargs):
+            self.save, self.student = save, student
+
+        def exec(self):
+            self.student.notes = "Hearing aid: call their name"
+            self.save(self.student)
+            return 1
+
+    monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
+    view = _attendance_page(window, roster)
+    {a.text(): a for a in view.row_menu(0).actions()}["Edit student…"].trigger()
+    assert view.table.item(0, 1).toolTip().startswith("Grace Hopper\nHearing aid: call their name")
+    assert window.stack.currentWidget() is view
+    names = {a.text(): a for a in view.month_view.cell_menu(1, 0).actions()}
+    names["Edit student…"].trigger()  # Ada, on the Month tab
+    assert view.month_view.table.item(1, 0).toolTip() == "Ada Lovelace\nHearing aid: call their name"
+
+
 def test_attendance_row_menu(window: MainWindow, roster: RosterService):
     view = _attendance_page(window, roster)
     menu = view.row_menu(0)
     actions = {a.text().split("\t")[0]: a for a in menu.actions() if a.text()}
     assert list(actions) == [
-        "Present", "Late", "Absent", "Excused", "Clear the mark", "Write a note", "Mark several days…", "Show history…"
-    ]
+        "Present", "Late", "Absent", "Excused", "Clear the mark", "Write a note", "Mark several days…", "Show history…",
+        "Scores in the gradebook", "Edit student…",
+    ]  # fmt: skip
     assert not actions["Clear the mark"].isEnabled() and not actions["Write a note"].isEnabled()
     actions["Absent"].trigger()
     assert _statuses(view) == ["absent", None]
@@ -2632,8 +2949,19 @@ def test_attendance_name_tooltip_shows_the_last_mark(window: MainWindow, roster:
     view.attendance.mark(ada, date(2026, 11, 5), AttendanceStatus.LATE)
     view.attendance.mark(ada, date(2026, 11, 9), AttendanceStatus.ABSENT)  # after the day shown
     view.refresh()
-    assert view.table.item(1, 1).toolTip() == "Not marked yet\nLast marked late on Thu 5 Nov"
-    assert view.table.item(0, 1).toolTip() == "Not marked yet"
+    assert view.table.item(1, 1).toolTip() == "Ada Lovelace\nNot marked yet\nLast marked late on Thu 5 Nov"
+    assert view.table.item(0, 1).toolTip() == "Grace Hopper\nNot marked yet"
+
+
+def test_attendance_names_show_the_students_number_and_notes(window: MainWindow, roster: RosterService):
+    from dataclasses import replace
+
+    view = _attendance_page(window, roster)
+    grace = view.register.rows[0].student
+    roster.save_student(replace(grace, student_no="7", notes="Hearing aid: call their name"))
+    view.refresh()
+    assert view.table.item(0, 1).toolTip() == "Grace Hopper · No. 7\nHearing aid: call their name\nNot marked yet"
+    assert view.month_view.table.item(0, 0).toolTip() == "Grace Hopper · No. 7\nHearing aid: call their name"
 
 
 def test_attendance_number_keys_and_space_mark(window: MainWindow, roster: RosterService, qapp):
@@ -2739,6 +3067,58 @@ def test_attendance_month_cells_can_be_marked(window: MainWindow, roster: Roster
     assert month.register.rows[0].statuses == {}
 
 
+def test_attendance_month_cell_menu_marks_opens_the_day_or_the_history(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from datetime import date
+
+    from PySide6.QtGui import QShortcut
+
+    from app.models import AttendanceStatus
+    from app.ui.views import attendance_view
+
+    view = _attendance_page(window, roster)  # Friday 6 November 2026
+    view.tabs.setCurrentWidget(view.month_view)
+    month = view.month_view
+    col = 1 + month.register.days.index(date(2026, 11, 4))
+    actions = {a.text().split("\t")[0]: a for a in month.cell_menu(1, col).actions() if a.text()}
+    assert list(actions) == [
+        "Present", "Late", "Absent", "Excused", "Clear the mark", "Open 4 November", "Show history…", "Copy the month"
+    ]  # fmt: skip
+    assert not actions["Clear the mark"].isEnabled()
+    actions["Absent"].trigger()
+    assert month.register.rows[1].statuses == {date(2026, 11, 4): AttendanceStatus.ABSENT}
+    actions = {a.text().split("\t")[0]: a for a in month.cell_menu(1, col).actions() if a.text()}
+    assert actions["Absent"].isChecked() and actions["Clear the mark"].isEnabled()
+    histories = []
+
+    class FakeDialog:
+        chosen_day = None
+
+        def __init__(self, history, *_args):
+            histories.append(history.student.full_name)
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(attendance_view, "AttendanceHistoryDialog", FakeDialog)
+    names = {a.text().split("\t")[0]: a for a in month.cell_menu(1, 0).actions() if a.text()}
+    assert list(names) == ["Show history…", "Edit student…", "Copy the month"]
+    names["Show history…"].trigger()
+    assert histories == [month.register.rows[1].student.full_name]
+    assert month.cell_menu(1, len(month.register.days) + 1) is None  # a total
+    assert month.cell_menu(len(month.register.rows), col) is None  # the last row
+    actions["Open 4 November"].trigger()
+    assert view.day == date(2026, 11, 4) and view.tabs.currentIndex() == 0
+
+    shown = []
+    monkeypatch.setattr(month, "cell_menu", lambda row, col: shown.append((row, col)))  # no menu to open
+    month.table.setCurrentCell(0, col)
+    keys = {x.key().toString(): x for x in month.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert shown == [(0, col)]
+
+
 def test_attendance_month_name_opens_the_history(window: MainWindow, roster: RosterService, monkeypatch):
     from app.ui.views import attendance_view
 
@@ -2818,6 +3198,17 @@ def test_attendance_month_copies_as_a_table(window: MainWindow, roster: RosterSe
     assert lines[-1].split("\t")[1] == "Whole class"
 
 
+def test_attendance_month_ctrl_c_copies_the_month(window: MainWindow, roster: RosterService, qapp):
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    view = _attendance_page(window, roster)
+    month = view.month_view
+    qapp.clipboard().setText("")
+    keys = {x.key(): x for x in month.table.findChildren(QShortcut)}
+    keys[QKeySequence(QKeySequence.StandardKey.Copy)].activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert qapp.clipboard().text().startswith("Student #\tLast name\tFirst name\t")
+
+
 def test_attendance_month_keys_change_the_month(window: MainWindow, roster: RosterService, qapp):
     from datetime import date
 
@@ -2876,6 +3267,24 @@ def test_attendance_history_dialog_by_month(qapp: QApplication):
     assert rows == [["November 2026", "1", "0", "1", "0", "50%"], ["October 2026", "0", "1", "0", "0", "100%"]]
     empty = AttendanceHistoryDialog(StudentHistory(student, []), "Daily (homeroom)")
     assert not empty.tabs.isTabEnabled(1)
+
+
+def test_attendance_history_dialog_ctrl_c_copies_it(qapp: QApplication):
+    from datetime import date
+
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    from app.models import AttendanceRecord, AttendanceStatus
+    from app.services.attendance import StudentHistory
+    from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
+
+    student = Student(class_id=1, first_name="Ada", last_name="Lovelace", id=1)
+    records = [AttendanceRecord(1, date(2026, 11, 3), AttendanceStatus.ABSENT)]
+    dialog = AttendanceHistoryDialog(StudentHistory(student, records), "Daily (homeroom)")
+    qapp.clipboard().setText("")
+    [copy] = [x for x in dialog.findChildren(QShortcut) if x.key() == QKeySequence(QKeySequence.StandardKey.Copy)]
+    copy.activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert "Ada Lovelace" in qapp.clipboard().text() and "3 Nov" in qapp.clipboard().text()
 
 
 def test_attendance_history_dialog_enter_opens_the_day(qapp: QApplication):
@@ -3134,3 +3543,81 @@ def test_dashboard_grade_rows_name_who_has_each_letter(window: MainWindow, roste
     meter, count = window.dashboard_view.grade_rows["A"]
     assert count.text() == "1" and count.toolTip() == meter.toolTip() == "A:\nAda Lovelace 90%"
     assert window.dashboard_view.grade_rows["B"][1].toolTip() == ""
+
+
+def test_pointing_at_submitted_names_who_has_no_score(window: MainWindow, roster: RosterService):
+    from datetime import date
+
+    from app.models import Assignment, Category
+    from app.ui.views.dashboard_view import Meter, submitted_tip
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    ada = roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace")).id
+    roster.save_student(Student(class_id=class_id, first_name="Bob", last_name="Smith"))
+    maths = roster.save_subject(Subject(class_id=class_id, name="Maths")).id
+    grades = window.gradebook_view.grades
+    tests = grades.save_category(Category(maths, "Tests", 100)).id
+    test = grades.save_assignment(Assignment(maths, tests, "Test 1", 10, date.today())).id
+    grades.enter_score(test, ada, "8")
+    window.select_class(class_id)
+    window.dashboard_view.refresh()
+    tips = [m.toolTip() for m in window.dashboard_view.findChildren(Meter)]
+    assert "Nothing entered yet:\nBob Smith" in tips  # the meters of earlier refreshes wait to be deleted
+
+    [stats] = window.dashboard_view.dashboard.summary(class_id, date.today()).recent_assignments
+    stats.not_entered, stats.exempt = [], []
+    assert submitted_tip(stats) == "Everyone has a score"
+    stats.not_entered, stats.exempt = ["Bob Smith"], ["Cy Adams"]
+    assert submitted_tip(stats) == "Nothing entered yet:\nBob Smith\n\nExempt:\nCy Adams"
+
+
+def test_go_to_class_lists_every_class_newest_year_first(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    old = roster.save_class(SchoolClass(name="8A", term="2025-2026")).id
+    b = roster.save_class(SchoolClass(name="7B", term="2026-2027")).id
+    roster.save_class(SchoolClass(name="10A", term="2026-2027"))
+    window.select_class(b)
+    window.show_page("Seating")
+    asked = []
+
+    def pick(_parent, _title, _label, items, current, _editable):
+        asked.append((items, current))
+        return "8A (2025-2026)", True
+
+    monkeypatch.setattr(QInputDialog, "getItem", pick)
+    window.go_to_class()
+    assert asked == [(["7B (2026-2027)", "10A (2026-2027)", "8A (2025-2026)"], 0)]
+    assert window.class_id == old
+    assert window.stack.currentWidget() is window.seating_view  # the page stays
+    assert window.statusBar().currentMessage() == "Class: 8A (2025-2026)"
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("", False))
+    window.go_to_class()
+    assert window.class_id == old  # cancelled
+
+
+def test_ctrl_p_saves_the_pdf_of_the_page_shown(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    def ctrl_p(page) -> QShortcut:
+        [shortcut] = [
+            x for x in page.findChildren(QShortcut)
+            if x.parent() is page and x.key() == QKeySequence(QKeySequence.StandardKey.Print)
+        ]  # fmt: skip
+        return shortcut
+
+    roster_view = window.classes_view.roster_view
+    saved = []
+    monkeypatch.setattr(roster_view, "save_pdf", lambda: saved.append("class list"))
+    roster_view.pdf_button.clicked.disconnect()
+    roster_view.pdf_button.clicked.connect(roster_view.save_pdf)
+    ctrl_p(roster_view).activated.emit()  # no class yet: the page says so, nothing to save
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    window.select_class(class_id)
+    ctrl_p(roster_view).activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert saved == ["class list"]
+    assert "(Ctrl+P)" in roster_view.pdf_button.toolTip()
+    for page in (window.gradebook_view, window.rankings_view, window.seating_view, window.attendance_view.month_view):
+        assert ctrl_p(page) and "(Ctrl+P)" in page.pdf_button.toolTip()

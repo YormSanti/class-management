@@ -4,8 +4,9 @@ import os
 import re
 from pathlib import Path
 
-from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QPageLayout, QPageSize, QPdfWriter, QShortcut, QTextDocument
+from PySide6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox, QWidget
 
 _UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')  # not allowed in Windows file names
 # Device names Windows won't use as a file name, whatever the extension ("aux.csv" too).
@@ -95,3 +96,14 @@ def write_pdf(parent: QWidget, path, title: str, page_html: str, landscape: bool
         )
         return False
     return True
+
+
+def pdf_shortcut(page: QWidget, button: QAbstractButton) -> QShortcut:
+    """Ctrl+P (Cmd+P on a Mac) on `page` presses its Save PDF… `button`, while it is shown and
+    can be pressed, e.g. not on the page saying there is no class yet."""
+    shortcut = QShortcut(QKeySequence.StandardKey.Print, page)
+    shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut.activated.connect(lambda: button.isEnabled() and button.isVisibleTo(page) and button.click())
+    tip = QKeySequence(QKeySequence.StandardKey.Print).toString(QKeySequence.SequenceFormat.NativeText)
+    button.setToolTip(f"{button.toolTip()} ({tip})")
+    return shortcut

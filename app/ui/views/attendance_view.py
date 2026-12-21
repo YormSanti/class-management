@@ -54,12 +54,12 @@ from app.services.export import (
     write_attendance_summary_xlsx,
     write_attendance_xlsx,
 )
-from app.services.roster import RosterService, matches, number_key
+from app.services.roster import RosterService, matches, number_key, student_tip
 from app.ui import style
 from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
 from app.ui.dialogs.mark_days_dialog import MarkDaysDialog
 from app.ui.dialogs.period_dialog import PeriodDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 STATUSES = (AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
 KEYS = {Qt.Key.Key_P: STATUSES[0], Qt.Key.Key_L: STATUSES[1], Qt.Key.Key_A: STATUSES[2], Qt.Key.Key_E: STATUSES[3]}
@@ -123,6 +123,7 @@ class MonthView(QWidget):
     day_requested = Signal(object)  # a date to open on the Day tab
     mark_requested = Signal(int, object, object)  # student id, date, AttendanceStatus or None to clear
     history_requested = Signal(int)  # a student whose history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, attendance: AttendanceService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -159,11 +160,12 @@ class MonthView(QWidget):
         )
         self.export_period_button.clicked.connect(self.export_period)
         self.copy_button = QPushButton("Copy")
-        self.copy_button.setToolTip("Copy this month as a table, to paste into a spreadsheet")
+        self.copy_button.setToolTip("Copy this month as a table, to paste into a spreadsheet (Ctrl+C)")
         self.copy_button.clicked.connect(self.copy_table)
         self.pdf_button = QPushButton("Save PDF…")
         self.pdf_button.setToolTip("Save this month as a PDF to print or share")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(4)
@@ -207,6 +209,15 @@ class MonthView(QWidget):
         self.table.cellDoubleClicked.connect(self._open_cell)
         self.table.horizontalHeader().sectionDoubleClicked.connect(lambda col: self._open_cell(-1, col))
         self.table.installEventFilter(self)  # Enter opens the selected day
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_cell_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_cell_menu)
+        copy = QShortcut(QKeySequence.StandardKey.Copy, self.table)
+        copy.setContext(Qt.ShortcutContext.WidgetShortcut)
+        copy.activated.connect(lambda: self.copy_button.isEnabled() and self.copy_table())
         for keys, months in (("PgUp", -1), ("PgDown", 1)):  # the month has no pages to scroll
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -305,6 +316,7 @@ class MonthView(QWidget):
         on_color = QColor(style.on_color(self))
         for r, row in enumerate(register.rows):
             name = QTableWidgetItem(row.student.full_name)
+            name.setToolTip(student_tip(row.student))
             self.table.setItem(r, 0, name)
             for col, day in enumerate(days, start=1):
                 status = row.statuses.get(day)
@@ -404,6 +416,50 @@ class MonthView(QWidget):
             self.day_requested.emit(self.register.days[col - 1])
         elif col == 0 and 0 <= row < len(self.register.rows):
             self.history_requested.emit(self.register.rows[row].student.id)
+
+    def cell_menu(self, row: int, col: int) -> QMenu | None:
+        """What can be done with a mark cell or a student's name, for a right-click on it."""
+        if self.register is None or not 0 <= row < len(self.register.rows):
+            return None
+        student_id = self.register.rows[row].student.id
+        menu = QMenu(self)
+        if cell := self._cell(row, col):
+            day = cell[1]
+            status = self.register.rows[row].statuses.get(day)
+            for each in STATUSES:
+                action = menu.addAction(f"{each.value.capitalize()}\t{each.value[0].upper()}")
+                action.setCheckable(True)
+                action.setChecked(status is each)
+                action.triggered.connect(lambda _checked, s=each: self.mark_requested.emit(student_id, day, s))
+            clear = menu.addAction("Clear the mark\tDelete", lambda: self.mark_requested.emit(student_id, day, None))
+            clear.setEnabled(status is not None)
+            menu.addSeparator()
+            menu.addAction(f"Open {day.day} {day:%B}\tEnter", lambda: self.day_requested.emit(day))
+        elif col != 0:
+            return None  # the totals
+        menu.addAction("Show history…\tH", lambda: self.history_requested.emit(student_id))
+        if col == 0:
+            menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(student_id))
+        menu.addSeparator()
+        menu.addAction("Copy the month\tCtrl+C", self.copy_table)
+        return menu
+
+    def _show_cell_menu(self, pos) -> None:
+        index = self.table.indexAt(pos)
+        if index.isValid():
+            self._open_cell_menu(index.row(), index.column(), pos)
+
+    def _show_current_cell_menu(self) -> None:
+        """The selected cell's menu, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._open_cell_menu(index.row(), index.column(), self.table.visualRect(index).center())
+
+    def _open_cell_menu(self, row: int, col: int, pos) -> None:
+        self.table.setCurrentCell(row, col)
+        if menu := self.cell_menu(row, col):
+            menu.exec(self.table.viewport().mapToGlobal(pos))
+            menu.deleteLater()  # a new one is made for each right-click
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.table and event.type() == QEvent.Type.KeyPress:
@@ -541,6 +597,8 @@ class AttendanceView(QWidget):
 
     class_selected = Signal(int)
     navigate_requested = Signal(str)  # a page name, e.g. "Manage classes"
+    scores_requested = Signal(int, object)  # a student, and the subject of the register shown or None
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, attendance: AttendanceService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -724,6 +782,10 @@ class AttendanceView(QWidget):
         head.setSortIndicator(COL_NAME, Qt.SortOrder.AscendingOrder)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._show_row_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_row_menu)
 
         keys_hint = style.label(
             "Keys: ↑ ↓ move · P L A E (or 1 2 3 4, Space for present) mark and go to the next student · "
@@ -754,6 +816,7 @@ class AttendanceView(QWidget):
         self.month_view.day_requested.connect(self.open_day)
         self.month_view.mark_requested.connect(self.mark_in_month)
         self.month_view.history_requested.connect(self.show_student_history)
+        self.month_view.edit_student_requested.connect(self.edit_student_requested)
         self.tabs.addTab(self.month_view, "&Month")
 
         content = QWidget()
@@ -1020,7 +1083,9 @@ class AttendanceView(QWidget):
         name = self.table.item(i, COL_NAME)
         name.setText(student.full_name)
         name.setData(Qt.ItemDataRole.UserRole, student.id)
-        tip = ["Not marked yet"] if unmarked else []
+        tip = [student_tip(student)]  # with their notes, e.g. "Hearing aid: call their name"
+        if unmarked:
+            tip.append("Not marked yet")
         if row.previous:
             day, status = row.previous
             tip.append(f"Last marked {status.value} on {day:%a} {day.day} {day:%b}")
@@ -1248,12 +1313,20 @@ class AttendanceView(QWidget):
         style.set_color(self.status_label, _fill(self, "accent"))
 
     def _show_row_menu(self, pos) -> None:
-        i = self.table.rowAt(pos.y())
+        self._open_row_menu(self.table.rowAt(pos.y()), pos)
+
+    def _show_current_row_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        i = self.table.currentRow()
+        if i >= 0 and not self.table.isRowHidden(i):  # not one the find box hides
+            self._open_row_menu(i, self.table.visualRect(self.table.currentIndex()).center())
+
+    def _open_row_menu(self, i: int, pos) -> None:
         if self.register is not None and 0 <= i < len(self.register.rows):
             self.table.setCurrentCell(i, COL_NAME)
-            menu = self.row_menu(i)
-            menu.exec(self.table.viewport().mapToGlobal(pos))
-            menu.deleteLater()  # a new one is made for each right-click
+            if menu := self.row_menu(i):
+                menu.exec(self.table.viewport().mapToGlobal(pos))
+                menu.deleteLater()  # a new one is made for each right-click
 
     def row_menu(self, i: int) -> QMenu:
         """What can be done for student `i`, for a right-click on their row."""
@@ -1271,6 +1344,11 @@ class AttendanceView(QWidget):
         note.setEnabled(row.status is not None)
         menu.addAction("Mark several days…\tD", lambda: self.mark_days(i))
         menu.addAction("Show history…\tH", lambda: self.show_history(i))
+        scores = menu.addAction(
+            "Scores in the gradebook", lambda: self.scores_requested.emit(row.student.id, self.subject_id)
+        )
+        scores.setEnabled(bool(self.roster.list_subjects(row.student.class_id)))  # a gradebook is a subject's
+        menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(row.student.id))
         return menu
 
     def _edit_note(self, i: int) -> None:

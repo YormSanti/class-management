@@ -265,6 +265,31 @@ def test_double_clicking_a_header_edits_its_assignment(window: MainWindow, roste
     view.table.horizontalHeader().sectionDoubleClicked.emit(0)  # the names: nothing to edit
 
 
+def test_ctrl_e_edits_the_assignment_of_the_selected_column(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtGui import QShortcut
+
+    from app.ui.views import gradebook_view
+
+    _maths, _ada, test, _homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    edited = []
+
+    class FakeDialog:
+        def __init__(self, save, subject_id, categories, assignment, parent=None):
+            edited.append(assignment.title)
+
+        def exec(self):
+            return False
+
+    monkeypatch.setattr(gradebook_view, "AssignmentDialog", FakeDialog)
+    [ctrl_e] = [x for x in view.table.findChildren(QShortcut) if x.key().toString() == "Ctrl+E"]
+    view.table.setCurrentCell(1, next(c for c in range(1, 3) if view.assignment_at(c) == test))
+    ctrl_e.activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(1, 0)  # a name: nothing to edit
+    ctrl_e.activated.emit()
+    assert edited == ["Test 1"]
+
+
 def test_header_menu_deletes_an_assignment_after_asking(window: MainWindow, roster: RosterService, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
 
@@ -273,16 +298,18 @@ def test_header_menu_deletes_an_assignment_after_asking(window: MainWindow, rost
     view.table.item(0, 1).setText("9")
     assert view.header_menu(0) is None and view.header_menu(3) is None
     menu = view.header_menu(1)
-    assert [a.text() for a in menu.actions()] == ["&Edit…", "&Fill empty cells…", "&Delete…"]
+    assert [a.text() for a in menu.actions()] == [
+        "&Edit…\tCtrl+E", "&Fill empty cells…", "Copy the &names without a score", "&Delete…"
+    ]  # fmt: skip
 
     questions = []
     answer = QMessageBox.StandardButton.No
     monkeypatch.setattr(QMessageBox, "question", lambda *a: questions.append(a[2]) or answer)
-    menu.actions()[2].trigger()
+    menu.actions()[3].trigger()
     assert questions == ["Delete Test 1 with its 1 score?\n\nThis can't be undone."]
     assert view.table.columnCount() == 4
     answer = QMessageBox.StandardButton.Yes
-    menu.actions()[2].trigger()
+    menu.actions()[3].trigger()
     assert view.table.columnCount() == 3
     assert view.table.horizontalHeaderItem(1).text() == "Homework\n/ 5"
 
@@ -742,7 +769,7 @@ def test_keyboard_shortcuts_list_the_gradebook_keys():
     from app.ui.dialogs.shortcuts_dialog import SHORTCUTS
 
     gradebook = {keys for where, keys, _what in SHORTCUTS if where == "Gradebook"}
-    assert {"Enter", "Delete", "Ctrl+Z", "Ctrl+N", "Ctrl+F"} <= gradebook
+    assert {"Enter", "Delete", "Ctrl+Z", "Ctrl+N", "Ctrl+F", "Ctrl+Page Down  Ctrl+Page Up"} <= gradebook
 
 
 def test_gradebook_names_its_keys_under_the_table(window: MainWindow, roster: RosterService):
@@ -788,3 +815,207 @@ def test_work_due_before_today_with_nothing_entered_is_shaded_as_missing(window:
     missing.setText("7")
     assert view.table.item(1, essay).background().style() == Qt.BrushStyle.NoBrush
     assert "missing" not in view.summary.text()
+
+
+def test_pointing_at_a_student_shows_their_number_and_notes(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    class_id = window.class_id
+    roster.save_student(Student(class_id, "Ada", "Lovelace", "12", notes="Extra time in tests", id=ada))
+    view = window.gradebook_view
+    view.refresh()
+    assert view.table.item(0, 0).toolTip() == "Ada Lovelace · No. 12\nExtra time in tests"
+    assert view.table.item(1, 0).toolTip() == "Bob Smith"
+
+
+def test_summary_says_how_many_students_are_under_the_pass_mark(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    view.grades.enter_score(test, ada, "5")
+    view.refresh()
+    assert view.summary.text() == "2 assignments · class average 50% · 1 under the pass mark of 60%"
+    view.pass_mark = 50
+    view.refresh()
+    assert view.summary.text() == "2 assignments · class average 50%"
+
+
+def test_ctrl_page_down_and_up_go_to_the_next_and_previous_subject(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    science = roster.save_subject(Subject(class_id=window.class_id, name="Science")).id
+    window.select_subject(maths)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    view.table.setCurrentCell(0, 1)
+    view.table.setFocus()
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyClick(view.table, Qt.Key.Key_PageDown, ctrl)
+    assert window.subject_id == science
+    assert view.subtitle.text() == "Science · 7B (2026-2027)"
+    QTest.keyClick(view.table, Qt.Key.Key_PageDown, ctrl)  # round to the first
+    assert window.subject_id == maths
+    QTest.keyClick(view.table, Qt.Key.Key_PageUp, ctrl)
+    assert window.subject_id == science
+
+
+def test_going_to_another_subject_keeps_a_score_being_typed(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QAbstractItemView
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    science = roster.save_subject(Subject(class_id=window.class_id, name="Science")).id
+    window.select_subject(maths)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    view.table.setCurrentCell(0, 1)
+    view.table.editItem(view.table.item(0, 1))
+    from PySide6.QtWidgets import QLineEdit
+
+    editor = next(w for w in view.table.viewport().findChildren(QLineEdit) if w.isVisible())
+    editor.setText("9")
+    assert view.table.state() == QAbstractItemView.State.EditingState
+    view.step_subject(1)
+    assert window.subject_id == science
+    assert view.grades.sheet(maths).score(test, ada) == 9
+
+
+def test_save_pdf_saves_the_gradebook_to_print(window: MainWindow, roster: RosterService, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    view = window.gradebook_view
+    class_id = roster.save_class(SchoolClass(name="7A", term="2026-2027")).id
+    window.select_class(class_id)
+    assert not view.pdf_button.isEnabled()  # no subject yet
+    maths, ada, test, homework = _graded_class(window, roster)
+    assert view.pdf_button.isEnabled()
+    target = tmp_path / "grades.pdf"
+    asked, infos = [], []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[2]) or (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: infos.append(a[2]))
+    view.pdf_button.click()
+    assert asked[0].endswith("7B (2026-2027) Maths grades.pdf")
+    assert target.read_bytes().startswith(b"%PDF")
+    assert infos[0].startswith("Saved the gradebook to")
+
+
+def test_right_clicking_scores_offers_to_exempt_clear_copy_or_paste_them(window: MainWindow, roster: RosterService):
+    from PySide6.QtWidgets import QTableWidgetSelectionRange
+
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    view.grades.enter_score(test, ada, "8")
+    view.refresh()
+    assert view.cell_menu() is None  # nothing selected
+    view.table.setRangeSelected(QTableWidgetSelectionRange(0, 1, 1, 1), True)  # Test 1 of Ada and Bob
+    actions = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}
+    assert list(actions) == ["&Exempt all 2", "C&lear", "&Copy", "&Paste"]
+    actions["&Exempt all 2"].trigger()
+    assert [view.table.item(r, 1).text() for r in range(2)] == ["ex", "ex"]
+    assert view.table.item(0, 3).text() == "—"  # nothing left to average
+    exempt = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}["&Exempt all 2"]
+    assert not exempt.isEnabled()  # both are exempt already
+    view.undo()
+    assert [view.table.item(r, 1).text() for r in range(2)] == ["8", ""]
+
+    view.table.clearSelection()
+    view.table.setCurrentCell(1, 2)
+    actions = {a.text().split("\t")[0]: a for a in view.cell_menu().actions() if a.text()}
+    assert "&Exempt" in actions and not actions["C&lear"].isEnabled()  # Bob has no Homework score
+    view.table.setCurrentCell(0, 0)
+    assert view.cell_menu() is None  # a name, not a score
+
+
+def test_right_clicking_a_name_offers_the_students_attendance_history(window: MainWindow, roster: RosterService):
+    maths, ada, test, homework = _graded_class(window, roster)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    assert view.student_menu(5) is None
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    action, edit = view.student_menu(0).actions()
+    assert [action.text(), edit.text()] == ["&Attendance history…", "Edit &student…"]
+    action.trigger()
+    assert shown == [ada]
+    assert window.stack.currentWidget() is window.attendance_view
+
+
+def test_alt_w_chooses_the_category_shown(window: MainWindow, roster: RosterService):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from app.ui.dialogs.shortcuts_dialog import SHORTCUTS
+
+    _graded_class(window, roster)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    view.table.setFocus()
+    QTest.keyClick(view.table, Qt.Key.Key_W, Qt.KeyboardModifier.AltModifier)
+    assert view.category_filter.hasFocus()
+    assert ("Gradebook", "Alt+W") in {(where, keys) for where, keys, _what in SHORTCUTS}
+
+
+def test_shift_f10_lists_what_can_be_done_with_the_selected_scores_or_name(
+    window: MainWindow, roster: RosterService, monkeypatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    _graded_class(window, roster)
+    view = window.gradebook_view
+    view.resize(900, 600)
+    view.refresh()
+    shown = []
+    monkeypatch.setattr(view, "cell_menu", lambda: shown.append("scores"))  # no menu to open
+    monkeypatch.setattr(view, "student_menu", lambda row: shown.append(row))
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    view.table.setCurrentCell(1, 2)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(1, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == ["scores", 1]
+
+
+def test_a_names_menu_edits_the_student_eg_their_notes(window: MainWindow, roster: RosterService, monkeypatch):
+    from app.ui import main_window
+
+    _maths, ada, _test, _homework = _graded_class(window, roster)
+    opened = []
+
+    class FakeDialog:
+        def __init__(self, save, class_id, student, **_kwargs):
+            opened.append(student.full_name)
+            self.save, self.student = save, student
+
+        def exec(self):
+            self.student.notes = "Extra time in tests"
+            self.save(self.student)
+            return 1
+
+    monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    {a.text(): a for a in view.student_menu(0).actions()}["Edit &student…"].trigger()
+    assert opened == ["Ada Lovelace"]
+    assert view.table.item(0, 0).toolTip().endswith("Extra time in tests")  # read again
+    assert window.stack.currentWidget() is view
+
+
+def test_header_menu_copies_the_names_without_a_score(window: MainWindow, roster: RosterService):
+    _maths, ada, test, homework = _graded_class(window, roster)
+    grades = window.gradebook_view.grades
+    grades.enter_score(test, ada, "8")
+    grades.enter_score(homework, ada, "ex")
+    view = window.gradebook_view
+    view.refresh()
+    QApplication.clipboard().setText("")
+    column = next(c for c in range(1, 3) if view.assignment_at(c) == test)
+    {a.text(): a for a in view.header_menu(column).actions()}["Copy the &names without a score"].trigger()
+    assert QApplication.clipboard().text() == "Bob Smith"
+    assert view.summary.text().startswith("Copied 1 name without a score · ")
+    grades.enter_score(test, view.sheet.students[1].id, "5")
+    view.refresh()
+    assert not {a.text(): a for a in view.header_menu(column).actions()}["Copy the &names without a score"].isEnabled()
