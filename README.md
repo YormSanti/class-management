@@ -81,7 +81,8 @@ On the Seating page, click a student, then a seat (or select them and press Ente
 Space). Esc puts the student down again, Delete takes a student out of their seat, Ctrl+F
 finds a student's seat, Ctrl+C copies the plan as a table of names for a spreadsheet,
 and Ctrl+Z / Ctrl+Y undo and redo any change to the plan.
-Shift+F10 (or the menu key), like right-clicking, lists what can be done with the selected seat.
+Shift+F10 (or the menu key), like right-clicking, lists what can be done with the selected seat,
+or with the student selected under **Not seated**.
 
 On the Manage classes page:
 
@@ -169,9 +170,9 @@ students see it instead, front at the top, e.g. to put it on the board as they c
 **Save PDF…** then saves it that way round too.
 
 Click a student under **Not seated**, then a seat. Pointing at a student shows their
-number and notes, e.g. "Glasses: sits at the front". Right-clicking a seated student also
-offers their scores in the gradebook, their attendance history and editing them, e.g. their
-notes. Click a seated student, then another
+number and notes, e.g. "Glasses: sits at the front". Right-clicking a student, seated or
+under **Not seated**, also offers their scores in the gradebook, their attendance history and
+editing them, e.g. their notes. Click a seated student, then another
 seat to move them; if that seat is taken, the two swap. **Seat the rest** puts everyone
 not seated yet in the free seats by name, front row first, and **Shuffle** seats the
 whole class at random; Ctrl+Z undoes either. **Edit…** renames the plan or changes the

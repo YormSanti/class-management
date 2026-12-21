@@ -298,7 +298,7 @@ def test_a_student_is_taken_out_of_their_seat(window: MainWindow, roster: Roster
 
     menu = view.seat_menu(0, 1)
     assert [a.text() for a in menu.actions() if a.text()] == [
-        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Scores in the gradebook", "&Attendance history…",
+        "&Move Bob Smith…", "&Take out of the seat\tDelete", "Scores in the &gradebook", "&Attendance history…",
         "Edit st&udent…",
     ]  # fmt: skip
     menu.actions()[0].trigger()
@@ -575,13 +575,13 @@ def test_a_seated_students_menu_shows_their_scores_in_the_gradebook(window: Main
     view.seating.place(layout, ids["Cy"], 1, 2)
     view.refresh()
     actions = {a.text(): a for a in view.seat_menu(1, 2).actions()}
-    assert not actions["&Scores in the gradebook"].isEnabled()  # no subject yet
+    assert not actions["Scores in the &gradebook"].isEnabled()  # no subject yet
     roster.save_subject(Subject(class_id=class_id, name="Maths"))
     window.select_class(class_id)
     window.gradebook_view.grades.add_categories(window.gradebook_view.subject_id, [("Tests", 100)])
     window.show_page("Seating")
     actions = {a.text(): a for a in view.seat_menu(1, 2).actions()}
-    actions["&Scores in the gradebook"].trigger()
+    actions["Scores in the &gradebook"].trigger()
     assert window.stack.currentWidget() is window.gradebook_view
     table = window.gradebook_view.table
     assert table.item(table.currentRow(), 0).text() == "Cy Young"
@@ -607,3 +607,35 @@ def test_a_seated_students_menu_edits_them_eg_their_notes(window: MainWindow, ro
     monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
     {a.text(): a for a in view.seat_menu(1, 2).actions()}["Edit st&udent…"].trigger()
     assert view.grid.item(*view.cell_of(1, 2)).toolTip().endswith("Glasses: sits at the front")
+
+
+def test_a_student_not_seated_has_a_menu_too(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    _class_id, layout, ids = _seated_class(window, roster)
+    view = window.seating_view
+    view.seating.place(layout, ids["Cy"], 1, 2)
+    view.refresh()
+    assert view.unseated_menu(ids["Cy"]) is None  # seated
+    actions = {a.text(): a for a in view.unseated_menu(ids["Bob"]).actions() if a.text()}
+    assert list(actions) == [
+        "&Seat Bob Smith…\tEnter", "Scores in the &gradebook", "&Attendance history…", "Edit st&udent…"
+    ]  # fmt: skip
+    actions["&Seat Bob Smith…\tEnter"].trigger()
+    assert view.picked == ids["Bob"]
+    shown = []
+    window.attendance_view.show_student_history = shown.append
+    window.show_page("Seating")
+    {a.text(): a for a in view.unseated_menu(ids["Ada"]).actions()}["&Attendance history…"].trigger()
+    assert shown == [ids["Ada"]]
+
+    window.show_page("Seating")
+    view.resize(900, 600)
+    opened = []
+    monkeypatch.setattr(view, "unseated_menu", lambda student_id: opened.append(student_id))  # no menu to open
+    keys = {x.key().toString(): x for x in view.unseated.findChildren(QShortcut)}
+    view.unseated.setCurrentRow(1)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert opened == [view.unseated.item(1).data(Qt.ItemDataRole.UserRole)] * 2

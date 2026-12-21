@@ -161,6 +161,12 @@ class SeatingView(QWidget):
         plan_layout.addWidget(self.hint)
         self.grid.cellClicked.connect(lambda r, c: self.seat_clicked(*self.seat_at(r, c)))
         self.unseated.itemClicked.connect(lambda item: self.pick(item.data(STUDENT_ID)))
+        self.unseated.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.unseated.customContextMenuRequested.connect(self._show_unseated_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.unseated)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_unseated_menu)
         for widget, act in (
             (self.grid, lambda: self.grid.currentRow() >= 0 and self.seat_clicked(
                 *self.seat_at(self.grid.currentRow(), self.grid.currentColumn()))),
@@ -457,15 +463,42 @@ class SeatingView(QWidget):
             menu.addAction(f"&Move {occupant.full_name}…", lambda: self.pick(occupant.id))
             menu.addAction("&Take out of the seat\tDelete", lambda: self.unseat_at(row, col))
             menu.addSeparator()
-            scores = menu.addAction("&Scores in the gradebook", lambda: self.scores_requested.emit(occupant.id))
-            scores.setEnabled(bool(self.roster.list_subjects(occupant.class_id)))  # a gradebook is a subject's
-            menu.addAction("&Attendance history…", lambda: self.history_requested.emit(occupant.id))
-            menu.addAction("Edit st&udent…", lambda: self.edit_student_requested.emit(occupant.id))
+            self._add_student_actions(menu, occupant)
         elif (row, col) in self.plan.gaps:
             menu.addAction("&Put a desk here", lambda: self.set_desk(row, col, True))
         else:
             menu.addAction("&No desk here, e.g. an aisle", lambda: self.set_desk(row, col, False))
         return menu
+
+    def unseated_menu(self, student_id: int) -> QMenu | None:
+        """What can be done for a student under Not seated, for a right-click on them."""
+        student = next((s for s in self.plan.unseated if s.id == student_id), None) if self.plan else None
+        if student is None:
+            return None
+        menu = QMenu(self)
+        menu.addAction(f"&Seat {student.full_name}…\tEnter", lambda: self.pick(student.id))
+        menu.addSeparator()
+        self._add_student_actions(menu, student)
+        return menu
+
+    def _add_student_actions(self, menu: QMenu, student) -> None:
+        """The student's scores, attendance history and details, seated or not."""
+        scores = menu.addAction("Scores in the &gradebook", lambda: self.scores_requested.emit(student.id))
+        scores.setEnabled(bool(self.roster.list_subjects(student.class_id)))  # a gradebook is a subject's
+        menu.addAction("&Attendance history…", lambda: self.history_requested.emit(student.id))
+        menu.addAction("Edit st&udent…", lambda: self.edit_student_requested.emit(student.id))
+
+    def _show_unseated_menu(self, pos) -> None:
+        item = self.unseated.itemAt(pos)
+        if item is not None and (menu := self.unseated_menu(item.data(STUDENT_ID))):
+            self.unseated.setCurrentItem(item)
+            menu.exec(self.unseated.viewport().mapToGlobal(pos))
+            menu.deleteLater()
+
+    def _show_current_unseated_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        if (item := self.unseated.currentItem()) is not None:
+            self._show_unseated_menu(self.unseated.visualItemRect(item).center())
 
     def set_desk(self, row: int, col: int, desk: bool) -> None:
         self._remember()
