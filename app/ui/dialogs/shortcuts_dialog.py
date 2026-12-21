@@ -20,6 +20,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Anywhere", "Ctrl+G", "Go to another class, of any school year"),
     ("Anywhere", "Ctrl+Shift+B", "Back up now"),
     ("Anywhere", "F5", "Reload the page shown"),
+    ("Anywhere", "Ctrl+P", "Save PDF…: the gradebook, ranking, seating plan, class list, month or history shown, to print"),
     ("Anywhere", "F1", "This list"),
     ("Attendance, Day tab", "P  L  A  E", "Mark present, late, absent or excused and go to the next student"),
     ("Attendance, Day tab", "1  2  3  4, Space", "The same from the number pad; Space marks present"),

@@ -30,7 +30,7 @@ from app.services.export import seating_plan_html, seating_tsv
 from app.services.seating import SeatingError, SeatingPlan, SeatingService
 from app.ui import style
 from app.ui.dialogs.layout_dialog import LayoutDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 STUDENT_ID = Qt.ItemDataRole.UserRole
 SEAT_WIDTH = 120
@@ -99,6 +99,7 @@ class SeatingView(QWidget):
         self.pdf_button = QPushButton("Save PD&F…")
         self.pdf_button.setToolTip("Save the plan as a PDF to print, e.g. for a substitute teacher")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
         header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
         header.addWidget(self.new_button, alignment=Qt.AlignmentFlag.AlignBottom)
 

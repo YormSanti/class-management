@@ -59,7 +59,7 @@ from app.ui import style
 from app.ui.dialogs.attendance_history_dialog import AttendanceHistoryDialog
 from app.ui.dialogs.mark_days_dialog import MarkDaysDialog
 from app.ui.dialogs.period_dialog import PeriodDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 STATUSES = (AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
 KEYS = {Qt.Key.Key_P: STATUSES[0], Qt.Key.Key_L: STATUSES[1], Qt.Key.Key_A: STATUSES[2], Qt.Key.Key_E: STATUSES[3]}
@@ -164,6 +164,7 @@ class MonthView(QWidget):
         self.pdf_button = QPushButton("Save PDF…")
         self.pdf_button.setToolTip("Save this month as a PDF to print or share")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(4)

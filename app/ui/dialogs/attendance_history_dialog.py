@@ -25,7 +25,7 @@ from app.services.attendance import StudentHistory
 from app.services.dashboard import attendance_rate
 from app.services.export import history_html, history_text, write_student_history_csv
 from app.ui import style
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 
 STATUS_ORDER = (AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
@@ -113,6 +113,7 @@ class AttendanceHistoryDialog(QDialog):
         self.pdf_button.setToolTip("Save the totals, each month and the days not present as a PDF to print")
         self.pdf_button.setAutoDefault(False)
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
 
         days_page = QWidget()
         days_layout = QVBoxLayout(days_page)

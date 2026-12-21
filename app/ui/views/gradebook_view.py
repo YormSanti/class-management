@@ -40,7 +40,7 @@ from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
 from app.ui.dialogs.assignment_dialog import AssignmentDialog
 from app.ui.dialogs.categories_dialog import CategoriesDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 
 ASSIGNMENT_ID = Qt.ItemDataRole.UserRole  # on header items
@@ -130,6 +130,7 @@ class GradebookView(QWidget):
         self.pdf_button = QPushButton("Save PD&F…")
         self.pdf_button.setToolTip("Save the scores and averages as a PDF to print, e.g. for a meeting")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
         header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
         header.addWidget(self.categories_button, alignment=Qt.AlignmentFlag.AlignBottom)
         self.new_button = QPushButton("&New assignment")

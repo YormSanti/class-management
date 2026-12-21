@@ -33,9 +33,10 @@ Problems are logged to `classroom.log` in the settings folder (next to `config.j
 ## Keyboard
 
 **Help → Keyboard shortcuts** (F1) lists them all; type in its box to find one, e.g.
-"undo". The main ones: Ctrl+1 … Ctrl+7 switch pages, Ctrl+Shift+Page Down / Page Up go to the next or previous class of the school year
-(**View → Next class**), Ctrl+G goes to any class (**View → Go to class…**), F5 reloads
-the page, Ctrl+Shift+B backs up.
+"undo". The main ones: Ctrl+1 … Ctrl+7 switch pages, Ctrl+Shift+Page Down / Page Up go to
+the next or previous class of the school year (**View → Next class**), Ctrl+G goes to any
+class (**View → Go to class…**), F5 reloads the page, Ctrl+P saves the page shown as a PDF
+to print (its **Save PDF…**) and Ctrl+Shift+B backs up.
 
 On the Attendance page's Day tab:
 

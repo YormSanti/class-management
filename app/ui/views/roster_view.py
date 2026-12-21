@@ -33,7 +33,7 @@ from app.models import Student
 from app.services.export import roster_html, roster_tsv, write_roster_csv, write_roster_xlsx
 from app.services.roster import RosterError, RosterService, number_key
 from app.ui.dialogs.paste_students_dialog import PasteStudentsDialog
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 from app.ui.dialogs.student_dialog import StudentDialog
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -172,6 +172,7 @@ class RosterView(QWidget):
         self.pdf_button = QPushButton("Save PDF…")
         self.pdf_button.setToolTip("Save the class list as a PDF to print, e.g. to tick off names on a trip")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.search, stretch=1)

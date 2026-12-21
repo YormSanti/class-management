@@ -26,7 +26,7 @@ from app.services.gradebook import PASS_MARK, format_number
 from app.services.rankings import Ranking, RankingService
 from app.services.roster import RosterService, matches, student_tip
 from app.ui import style
-from app.ui.files import ask_save_path, write_pdf
+from app.ui.files import ask_save_path, pdf_shortcut, write_pdf
 
 COLUMNS = ("Place", "Student", "Average", "Grade")
 OVERALL = -1  # the "All subjects" choice of Rank by
@@ -94,6 +94,7 @@ class RankingsView(QWidget):
         self.pdf_button = QPushButton("Save PD&F…")
         self.pdf_button.setToolTip("Save the ranking as a PDF to print")
         self.pdf_button.clicked.connect(self.save_pdf)
+        pdf_shortcut(self, self.pdf_button)
         header.addWidget(self.pdf_button, alignment=Qt.AlignmentFlag.AlignBottom)
 
         self.summary = style.label("", 0.95, muted=True)

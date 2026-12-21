@@ -3207,7 +3207,7 @@ def test_attendance_history_dialog_by_month(qapp: QApplication):
 def test_attendance_history_dialog_ctrl_c_copies_it(qapp: QApplication):
     from datetime import date
 
-    from PySide6.QtGui import QShortcut
+    from PySide6.QtGui import QKeySequence, QShortcut
 
     from app.models import AttendanceRecord, AttendanceStatus
     from app.services.attendance import StudentHistory
@@ -3217,7 +3217,7 @@ def test_attendance_history_dialog_ctrl_c_copies_it(qapp: QApplication):
     records = [AttendanceRecord(1, date(2026, 11, 3), AttendanceStatus.ABSENT)]
     dialog = AttendanceHistoryDialog(StudentHistory(student, records), "Daily (homeroom)")
     qapp.clipboard().setText("")
-    [copy] = [x for x in dialog.findChildren(QShortcut) if x.parent() is dialog]
+    [copy] = [x for x in dialog.findChildren(QShortcut) if x.key() == QKeySequence(QKeySequence.StandardKey.Copy)]
     copy.activated.emit()  # offscreen, key presses don't reach shortcuts
     assert "Ada Lovelace" in qapp.clipboard().text() and "3 Nov" in qapp.clipboard().text()
 
@@ -3530,3 +3530,29 @@ def test_go_to_class_lists_every_class_newest_year_first(window: MainWindow, ros
     monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("", False))
     window.go_to_class()
     assert window.class_id == old  # cancelled
+
+
+def test_ctrl_p_saves_the_pdf_of_the_page_shown(window: MainWindow, roster: RosterService, monkeypatch):
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    def ctrl_p(page) -> QShortcut:
+        [shortcut] = [
+            x for x in page.findChildren(QShortcut)
+            if x.parent() is page and x.key() == QKeySequence(QKeySequence.StandardKey.Print)
+        ]  # fmt: skip
+        return shortcut
+
+    roster_view = window.classes_view.roster_view
+    saved = []
+    monkeypatch.setattr(roster_view, "save_pdf", lambda: saved.append("class list"))
+    roster_view.pdf_button.clicked.disconnect()
+    roster_view.pdf_button.clicked.connect(roster_view.save_pdf)
+    ctrl_p(roster_view).activated.emit()  # no class yet: the page says so, nothing to save
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    window.select_class(class_id)
+    ctrl_p(roster_view).activated.emit()  # offscreen, key presses don't reach shortcuts
+    assert saved == ["class list"]
+    assert "(Ctrl+P)" in roster_view.pdf_button.toolTip()
+    for page in (window.gradebook_view, window.rankings_view, window.seating_view, window.attendance_view.month_view):
+        assert ctrl_p(page) and "(Ctrl+P)" in page.pdf_button.toolTip()
