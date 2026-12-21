@@ -255,6 +255,9 @@ class RosterView(QWidget):
         paste.setContext(Qt.ShortcutContext.WidgetShortcut)
         remove = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.table, activated=self.remove_selected)
         remove.setContext(Qt.ShortcutContext.WidgetShortcut)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table, activated=self._show_current_menu)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
 
         self._update_buttons()
 
@@ -533,6 +536,12 @@ class RosterView(QWidget):
         if menu is not None:
             menu.exec(self.table.viewport().mapToGlobal(pos))
             menu.deleteLater()  # a new one is made for each right-click
+
+    def _show_current_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._show_menu(self.table.visualRect(index).center())
 
     def student_menu(self) -> QMenu | None:
         """What can be done for the selected student, for a right-click on their row."""

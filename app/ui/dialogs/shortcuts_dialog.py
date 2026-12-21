@@ -77,6 +77,7 @@ SHORTCUTS: tuple[tuple[str, str, str], ...] = (
     ("Add student", "Ctrl+Enter", "Save and add another"),
     ("Students", "Enter or F2", "Edit the selected student"),
     ("Students", "Delete", "Delete the selected student, or deactivate them if anything is recorded"),
+    ("Students", "Shift+F10", "List what can be done for the selected student, like right-clicking them"),
     ("Students", "Ctrl+C", "Copy the students shown, for a spreadsheet"),
     ("Students", "Ctrl+V", "Add the students copied, e.g. from a spreadsheet, after a preview"),
 )

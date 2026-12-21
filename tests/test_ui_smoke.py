@@ -1466,6 +1466,28 @@ def test_right_click_menu_of_a_student_in_the_class_list(
     assert not actions["Scores in the gradebook"].isEnabled()  # no subject yet
 
 
+def test_shift_f10_lists_what_can_be_done_for_the_selected_student_in_the_class_list(
+    window: MainWindow, roster: RosterService, monkeypatch: pytest.MonkeyPatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    class_id = roster.save_class(SchoolClass(name="7B")).id
+    roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))
+    grace = roster.save_student(Student(class_id=class_id, first_name="Grace", last_name="Hopper"))
+    window.select_class(class_id)
+    view = window.classes_view.roster_view
+    view.resize(900, 600)
+    shown = []
+    monkeypatch.setattr(view, "student_menu", lambda: shown.append(view._selected_student().id))  # no menu
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # nobody selected: nothing to list
+    view._select(grace.id)
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == [grace.id, grace.id]
+
+
 def test_scores_in_the_gradebook_opens_the_students_row(window: MainWindow, roster: RosterService):
     class_id = roster.save_class(SchoolClass(name="7B")).id
     roster.save_student(Student(class_id=class_id, first_name="Ada", last_name="Lovelace"))

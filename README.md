@@ -78,7 +78,8 @@ On the Manage classes page:
 
 - In the class list, Ctrl+N adds a student, Enter or F2 edits one and Delete deletes a
   student added by mistake (one with anything recorded is deactivated instead). Enter in
-  the search box goes to the first student found.
+  the search box goes to the first student found. Shift+F10 (or the menu key), like
+  right-clicking, lists what can be done for the selected student.
 - Ctrl+V adds the students copied from a spreadsheet, a CSV file or a typed list, after a
   preview; Ctrl+C copies the students shown. In the Add student dialog, Ctrl+Enter saves
   and starts on the next student.
