@@ -166,7 +166,8 @@ students see it instead, front at the top, e.g. to put it on the board as they c
 
 Click a student under **Not seated**, then a seat. Pointing at a student shows their
 number and notes, e.g. "Glasses: sits at the front". Right-clicking a seated student also
-offers their scores in the gradebook and their attendance history. Click a seated student, then another
+offers their scores in the gradebook, their attendance history and editing them, e.g. their
+notes. Click a seated student, then another
 seat to move them; if that seat is taken, the two swap. **Seat the rest** puts everyone
 not seated yet in the free seats by name, front row first, and **Shuffle** seats the
 whole class at random; Ctrl+Z undoes either. **Edit…** renames the plan or changes the

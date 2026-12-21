@@ -298,8 +298,9 @@ def test_a_student_is_taken_out_of_their_seat(window: MainWindow, roster: Roster
 
     menu = view.seat_menu(0, 1)
     assert [a.text() for a in menu.actions() if a.text()] == [
-        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Scores in the gradebook", "&Attendance history…"
-    ]
+        "&Move Bob Smith…", "&Take out of the seat\tDelete", "&Scores in the gradebook", "&Attendance history…",
+        "Edit st&udent…",
+    ]  # fmt: skip
     menu.actions()[0].trigger()
     assert view.picked == ids["Bob"]
     view.seat_menu(0, 0).actions()[1].trigger()
@@ -584,3 +585,25 @@ def test_a_seated_students_menu_shows_their_scores_in_the_gradebook(window: Main
     assert window.stack.currentWidget() is window.gradebook_view
     table = window.gradebook_view.table
     assert table.item(table.currentRow(), 0).text() == "Cy Young"
+
+
+def test_a_seated_students_menu_edits_them_eg_their_notes(window: MainWindow, roster: RosterService, monkeypatch):
+    from app.ui import main_window
+
+    _class_id, layout, ids = _seated_class(window, roster)
+    view = window.seating_view
+    view.seating.place(layout, ids["Cy"], 1, 2)
+    window.show_page("Seating")
+
+    class FakeDialog:
+        def __init__(self, save, _class_id, student, **_kwargs):
+            self.save, self.student = save, student
+
+        def exec(self):
+            self.student.notes = "Glasses: sits at the front"
+            self.save(self.student)
+            return 1
+
+    monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
+    {a.text(): a for a in view.seat_menu(1, 2).actions()}["Edit st&udent…"].trigger()
+    assert view.grid.item(*view.cell_of(1, 2)).toolTip().endswith("Glasses: sits at the front")

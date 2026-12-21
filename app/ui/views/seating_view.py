@@ -48,6 +48,7 @@ HINT = (
 class SeatingView(QWidget):
     history_requested = Signal(int)  # a student whose attendance history to show
     scores_requested = Signal(int)  # a student whose scores to show in the gradebook
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, seating: SeatingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -458,6 +459,7 @@ class SeatingView(QWidget):
             scores = menu.addAction("&Scores in the gradebook", lambda: self.scores_requested.emit(occupant.id))
             scores.setEnabled(bool(self.roster.list_subjects(occupant.class_id)))  # a gradebook is a subject's
             menu.addAction("&Attendance history…", lambda: self.history_requested.emit(occupant.id))
+            menu.addAction("Edit st&udent…", lambda: self.edit_student_requested.emit(occupant.id))
         elif (row, col) in self.plan.gaps:
             menu.addAction("&Put a desk here", lambda: self.set_desk(row, col, True))
         else:

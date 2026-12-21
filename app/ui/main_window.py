@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self.seating_view = SeatingView(seating, roster)
         self.seating_view.history_requested.connect(self.show_attendance_history)
         self.seating_view.scores_requested.connect(self.show_student_scores)
+        self.seating_view.edit_student_requested.connect(self.edit_student)
         self.settings_view = SettingsView(
             config,
             save_config,
