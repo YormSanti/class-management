@@ -339,3 +339,24 @@ def test_right_clicking_a_student_offers_their_scores_and_attendance(window: Mai
     {a.text(): a for a in view.student_menu(3).actions()}["Attendance history…"].trigger()
     assert shown == [ids["Cy"]]  # after Bob, Ada and Dee Ward, unranked, listed by last name
     assert window.stack.currentWidget() is window.attendance_view
+
+
+def test_shift_f10_lists_what_can_be_done_for_the_selected_student(
+    window: MainWindow, roster: RosterService, monkeypatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    _class_id, test, ids = _ranked_class(window, roster)
+    window.gradebook_view.grades.enter_scores([(test, ids["Ada"], "7"), (test, ids["Bob"], "9")])
+    view = window.rankings_view
+    view.resize(900, 600)
+    view.refresh()
+    shown = []
+    monkeypatch.setattr(view, "student_menu", lambda row: shown.append(row))  # no menu to open
+    view.table.setCurrentCell(1, 0)
+    keys = {x.key().toString(): x for x in view.table.findChildren(QShortcut)}
+    keys["Shift+F10"].activated.emit()  # offscreen, key presses don't reach shortcuts
+    view.table.setCurrentCell(0, 0)
+    keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
+    assert shown == [1, 0]

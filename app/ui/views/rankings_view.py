@@ -147,6 +147,10 @@ class RankingsView(QWidget):
         self.table.cellActivated.connect(self._open_student)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._show_menu)
+        for keys in ("Shift+F10", QKeySequence(Qt.Key.Key_Menu)):
+            menu_key = QShortcut(QKeySequence(keys), self.table)
+            menu_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+            menu_key.activated.connect(self._show_current_menu)
         copy = QShortcut(QKeySequence.StandardKey.Copy, self)
         copy.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         copy.activated.connect(self.copy_ranking)
@@ -194,6 +198,12 @@ class RankingsView(QWidget):
             self.table.selectRow(index.row())
             menu.exec(self.table.viewport().mapToGlobal(pos))
             menu.deleteLater()
+
+    def _show_current_menu(self) -> None:
+        """The selected student's menu, from the keyboard (Shift+F10 or the menu key)."""
+        index = self.table.currentIndex()
+        if index.isValid():
+            self._show_menu(self.table.visualRect(index).center())
 
     def copy_ranking(self) -> None:
         """Copy the whole ranking, to paste into a spreadsheet."""
