@@ -60,6 +60,7 @@ class RankingsView(QWidget):
     subject_selected = Signal(int)  # picked under Rank by: make it the current subject
     student_requested = Signal(int)  # a student to show in the current subject's gradebook
     history_requested = Signal(int)  # a student whose attendance history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, rankings: RankingService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -188,6 +189,7 @@ class RankingsView(QWidget):
         menu = QMenu(self)
         menu.addAction("Scores in the gradebook\tEnter", lambda: self.student_requested.emit(student.id))
         menu.addAction("Attendance history…", lambda: self.history_requested.emit(student.id))
+        menu.addAction("Edit student…", lambda: self.edit_student_requested.emit(student.id))
         menu.addSeparator()
         menu.addAction("Copy the ranking\tCtrl+C", self.copy_ranking)
         return menu

@@ -33,6 +33,7 @@ from app.services.seating import SeatingService
 from app.ui.dialogs.class_dialog import ClassDialog
 from app.ui.dialogs.new_year_dialog import NewYearDialog
 from app.ui.dialogs.shortcuts_dialog import ShortcutsDialog
+from app.ui.dialogs.student_dialog import StudentDialog
 from app.ui.dialogs.subject_dialog import SubjectDialog
 from app.ui.files import ask_save_path
 from app.ui.views.attendance_view import AttendanceView
@@ -98,6 +99,7 @@ class MainWindow(QMainWindow):
         self.gradebook_view.manage_subjects_requested.connect(self.show_subjects)
         self.gradebook_view.subject_selected.connect(self.select_subject)
         self.gradebook_view.history_requested.connect(self.show_attendance_history)
+        self.gradebook_view.edit_student_requested.connect(self.edit_student)
         self.rankings_view = RankingsView(RankingService(grades), roster)
         self.rankings_view.rankings.method = config.ranking_method
         self.rankings_view.pass_mark = config.pass_mark
@@ -106,6 +108,7 @@ class MainWindow(QMainWindow):
         self.rankings_view.subject_selected.connect(self.select_subject)
         self.rankings_view.student_requested.connect(self.show_student_scores)
         self.rankings_view.history_requested.connect(self.show_attendance_history)
+        self.rankings_view.edit_student_requested.connect(self.edit_student)
         if seating is None:
             conn = roster.classes.conn
             seating = SeatingService(SeatingRepository(conn), StudentRepository(conn), ClassRepository(conn))
@@ -446,6 +449,27 @@ class MainWindow(QMainWindow):
             self.select_subject(subject_id)
         self.show_page("Gradebook")
         self.gradebook_view.go_to_student(student_id)
+
+    def edit_student(self, student_id: int) -> None:
+        """Edit a student of the current class, e.g. their notes, over the page shown."""
+        if self.class_id is None:
+            return
+        students = self.roster.list_students(self.class_id, include_inactive=True)
+        student = next((s for s in students if s.id == student_id), None)
+        if student is None:
+            return
+        dialog = StudentDialog(
+            self.roster.save_student,
+            student.class_id,
+            student,
+            parent=self,
+            same_name=self.roster.same_name_students,
+            suggest_no=lambda: self.roster.suggest_student_no(student.class_id),
+        )
+        if dialog.exec():
+            self.classes_view.roster_view.refresh()
+            if refresh := getattr(self.stack.currentWidget(), "refresh", None):
+                refresh()  # the other pages read the students again when shown
 
     def show_subjects(self) -> None:
         """Open Manage classes on the Subjects tab of the current class."""

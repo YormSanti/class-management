@@ -97,6 +97,7 @@ class GradebookView(QWidget):
     manage_subjects_requested = Signal()  # the class has no subject to grade yet
     subject_selected = Signal(int)  # Ctrl+Page Down / Up: make this subject the current one
     history_requested = Signal(int)  # a student whose attendance history to show
+    edit_student_requested = Signal(int)  # a student to edit, e.g. their notes
 
     def __init__(self, grades: GradebookService, roster: RosterService, parent: QWidget | None = None):
         super().__init__(parent)
@@ -450,6 +451,7 @@ class GradebookView(QWidget):
             return None
         menu = QMenu(self)
         menu.addAction("&Attendance history…", lambda: self.history_requested.emit(student_id))
+        menu.addAction("Edit &student…", lambda: self.edit_student_requested.emit(student_id))
         return menu
 
     def _show_cell_menu(self, pos) -> None:

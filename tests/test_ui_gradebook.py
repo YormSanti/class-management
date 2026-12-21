@@ -907,8 +907,8 @@ def test_right_clicking_a_name_offers_the_students_attendance_history(window: Ma
     assert view.student_menu(5) is None
     shown = []
     window.attendance_view.show_student_history = shown.append
-    [action] = view.student_menu(0).actions()
-    assert action.text() == "&Attendance history…"
+    action, edit = view.student_menu(0).actions()
+    assert [action.text(), edit.text()] == ["&Attendance history…", "Edit &student…"]
     action.trigger()
     assert shown == [ada]
     assert window.stack.currentWidget() is window.attendance_view
@@ -950,3 +950,28 @@ def test_shift_f10_lists_what_can_be_done_with_the_selected_scores_or_name(
     view.table.setCurrentCell(1, 0)
     keys[QKeySequence(Qt.Key.Key_Menu).toString()].activated.emit()
     assert shown == ["scores", 1]
+
+
+def test_a_names_menu_edits_the_student_eg_their_notes(window: MainWindow, roster: RosterService, monkeypatch):
+    from app.ui import main_window
+
+    _maths, ada, _test, _homework = _graded_class(window, roster)
+    opened = []
+
+    class FakeDialog:
+        def __init__(self, save, class_id, student, **_kwargs):
+            opened.append(student.full_name)
+            self.save, self.student = save, student
+
+        def exec(self):
+            self.student.notes = "Extra time in tests"
+            self.save(self.student)
+            return 1
+
+    monkeypatch.setattr(main_window, "StudentDialog", FakeDialog)
+    view = window.gradebook_view
+    window.show_page("Gradebook")
+    {a.text(): a for a in view.student_menu(0).actions()}["Edit &student…"].trigger()
+    assert opened == ["Ada Lovelace"]
+    assert view.table.item(0, 0).toolTip().endswith("Extra time in tests")  # read again
+    assert window.stack.currentWidget() is view

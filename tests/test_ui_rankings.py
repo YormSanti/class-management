@@ -327,7 +327,7 @@ def test_right_clicking_a_student_offers_their_scores_and_attendance(window: Mai
     window.show_page("Rankings")
     assert view.student_menu(99) is None
     actions = {a.text().split("\t")[0]: a for a in view.student_menu(1).actions() if a.text()}
-    assert list(actions) == ["Scores in the gradebook", "Attendance history…", "Copy the ranking"]
+    assert list(actions) == ["Scores in the gradebook", "Attendance history…", "Edit student…", "Copy the ranking"]
     actions["Scores in the gradebook"].trigger()
     gradebook = window.gradebook_view
     assert window.stack.currentWidget() is gradebook
